@@ -1,0 +1,26 @@
+[package]
+name = "craftfolio-deck-bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+deckcraft-model = { path = "../../deckcraft/crates/model" }
+deckcraft-fonts = { path = "../../deckcraft/crates/fonts" }
+deckcraft-ppt = { path = "../../deckcraft/crates/ppt" }
+deckcraft-pptx = { path = "../../deckcraft/crates/pptx" }
+deckcraft-render = { path = "../../deckcraft/crates/render" }
+thiserror = "2"
+uniffi = { version = "=0.32.2", default-features = false }
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "craftfolio-deck-bindgen"
+path = "src/bin/bindgen.rs"
+required-features = ["bindgen"]

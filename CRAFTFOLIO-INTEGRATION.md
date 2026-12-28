@@ -1,0 +1,18 @@
+# Craftfolio integration notes
+
+The Android application lives in `craftfolio/android` and the presentation bridge in `craftfolio/deck-bridge`. The four source checkouts at the workspace root are pinned submodules and must be initialized before building.
+
+## Upstream revisions
+
+- [PdfCraft Android](https://github.com/bearcraft-studios/pdfcraft-android): `6873a87e0acecae61c0ac02422deb99e890abdf7`
+- [GridCraft Android](https://github.com/bearcraft-studios/gridcraft-android): `72d5bfc0729d0966e9bd966c2eabaa0312eea3ff`
+- [WordCraft Android](https://github.com/bearcraft-studios/wordcraft-android): `b2b7cf913c6f61604062e2db30962f32ec921b11`
+- [DeckCraft](https://github.com/storytold/deckcraft): `58a253339dbb5ad9c139fe463c035209ef5b14ba`
+
+## Current architecture and limitations
+
+A shared launcher routes supported URIs to internal editor activities in the same Android application and task. The PDF, spreadsheet and document modules retain their upstream editing engines and much of their interface. DeckCraft is accessed through a Rust/UniFFI presentation bridge. Only one editor session is allowed at a time to protect unsaved changes.
+
+Presentation support covers basic slide rendering, new slides, placeholder editing, PPT/PPTX import, and saving a PPTX copy. It is incomplete: there is no full desktop feature parity or presentation auto-recovery, placeholder editing resets formatting, and imported content can be lost. A legacy PPT must not be overwritten with PPTX bytes.
+
+The debug build has been smoke-tested on an Android emulator, including a PDF open and failure case, spreadsheet and document saves, and presentation creation and export. More work remains to validate format fidelity, file permissions, process restoration, accessibility, performance, and physical devices. The development build is not release-ready. See the root README for setup and build commands, and ACKNOWLEDGEMENTS.md and the upstream notices for licensing.

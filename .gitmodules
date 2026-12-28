@@ -1,0 +1,12 @@
+[submodule "pdfcraft-android"]
+    path = pdfcraft-android
+    url = https://github.com/bearcraft-studios/pdfcraft-android.git
+[submodule "gridcraft-android"]
+    path = gridcraft-android
+    url = https://github.com/bearcraft-studios/gridcraft-android.git
+[submodule "wordcraft-android"]
+    path = wordcraft-android
+    url = https://github.com/bearcraft-studios/wordcraft-android.git
+[submodule "deckcraft"]
+    path = deckcraft
+    url = https://github.com/storytold/deckcraft.git

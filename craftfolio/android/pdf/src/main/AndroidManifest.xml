@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <application>
+        <activity android:name="io.github.sid1524.craftfolio.pdfcraft.MainActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density" android:exported="false" android:launchMode="standard" android:windowSoftInputMode="adjustResize" android:theme="@style/Theme.PdfCraft">
+            </activity>
+        <service android:name="io.github.sid1524.craftfolio.pdfcraft.ReadAloudService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>

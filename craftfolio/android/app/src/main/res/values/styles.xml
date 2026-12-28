@@ -1,0 +1,3 @@
+<resources>
+    <style name="CraftfolioTheme" parent="android:style/Theme.Material.Light.NoActionBar" />
+</resources>

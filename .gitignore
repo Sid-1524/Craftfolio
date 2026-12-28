@@ -1,0 +1,13 @@
+# Machine-local tools and generated artifacts
+/.tools/
+**/.gradle/
+**/.kotlin/
+**/build/
+**/target/
+**/local.properties
+**/*.apk
+**/*.aab
+**/*.jks
+**/*.keystore
+**/.idea/
+**/.DS_Store

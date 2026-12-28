@@ -1,0 +1,2 @@
+[crates.wordcraft_android.bindings.kotlin]
+package_name = "io.github.sid1524.craftfolio.wordcraft.core"
