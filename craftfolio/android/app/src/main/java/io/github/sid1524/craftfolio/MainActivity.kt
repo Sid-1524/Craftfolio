@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("craftfolio_home", MODE_PRIVATE) }
     private var recents by mutableStateOf<List<RecentFile>>(emptyList())
     private var problem by mutableStateOf<String?>(null)
-    private var blocked by mutableStateOf(false)
+    private var hasOpenEditor by mutableStateOf(false)
     private var opening = false
     private val editor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.getStringExtra("io.github.sid1524.craftfolio.OPEN_ERROR")?.let { problem = it }
@@ -62,15 +62,10 @@ class MainActivity : ComponentActivity() {
             var showCredits by remember { mutableStateOf(false) }
             BackHandler(enabled = showCredits) { showCredits = false }
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) CraftfolioDark else CraftfolioLight) {
-                if (blocked) AlertDialog(
-                    onDismissRequest = { blocked = false },
-                    title = { Text("A document is already open") },
-                    text = { Text("Return to the open document and close it before opening another file. This keeps its unsaved changes safe.") },
-                    confirmButton = { TextButton(onClick = { blocked = false; finish() }) { Text("Return to document") } },
-                )
                 Surface(Modifier.fillMaxSize()) {
                     if (showCredits) CreditsScreen(onClose = { showCredits = false })
-                    else CraftfolioHome(recents, problem, onOpen = { picker.launch(arrayOf("*/*")) }, onNew = ::create,
+                    else CraftfolioHome(recents, problem, hasOpenEditor, onReturnToEditor = ::returnToEditor,
+                        onOpen = { picker.launch(arrayOf("*/*")) }, onNew = ::create,
                         onRecent = { entry -> openRecent(entry) }, onRemoveRecent = { entry -> removeRecent(entry) },
                         onCredits = { showCredits = true })
                 }
@@ -82,6 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         opening = false
+        hasOpenEditor = CraftfolioApplication.mostRecentEditor() != null
         recents = loadRecents()
     }
 
@@ -105,7 +101,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun create(kind: EditorKind) {
-        if (refuseIfBusy()) return
+        if (opening) return
         opening = true
         editor.launch(Intent(CREATE).setClassName(this, kind.activity))
     }
@@ -119,7 +115,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFile(uri: Uri, mime: String?, grants: Int, remember: Boolean) {
-        if (refuseIfBusy()) return
+        if (opening) return
+        CraftfolioApplication.editorForFile(uri)?.let { existing ->
+            bringEditorToFront(existing)
+            return
+        }
         val name = displayName(uri)
         val kind = editorFor(name, mime)
         if (kind == null) { problem = "This file type is not supported. Choose a PDF, document, spreadsheet, or presentation."; return }
@@ -133,10 +133,25 @@ class MainActivity : ComponentActivity() {
         editor.launch(target)
     }
 
-    private fun refuseIfBusy(): Boolean {
-        if (opening) return true
-        if (CraftfolioApplication.hasOpenEditor()) { blocked = true; return true }
-        return false
+    private fun returnToEditor() {
+        val current = CraftfolioApplication.mostRecentEditor()
+        if (current == null) {
+            hasOpenEditor = false
+            return
+        }
+        bringEditorToFront(current)
+    }
+
+    private fun bringEditorToFront(activity: android.app.Activity) {
+        if (!CraftfolioApplication.canReorderTo(activity)) {
+            problem = "This document is already open. Return to it using Back before editing it again."
+            return
+        }
+        // Launch from the existing editor so Android reorders it in its own task. A blank intent
+        // is essential: none of the editors should open a new file in the existing session.
+        runCatching {
+            activity.startActivity(Intent(activity, activity.javaClass).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }.onFailure { problem = "Couldn't return to the open document. Use your recent apps to return to it." }
     }
 
     /** Persist only the access actually granted by the picker or source app. */
@@ -199,7 +214,7 @@ internal val CraftfolioDark = darkColorScheme(
 )
 
 @Composable
-private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, onOpen: () -> Unit, onNew: (EditorKind) -> Unit, onRecent: (RecentFile) -> Unit, onRemoveRecent: (RecentFile) -> Unit, onCredits: () -> Unit) {
+private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, hasOpenEditor: Boolean, onReturnToEditor: () -> Unit, onOpen: () -> Unit, onNew: (EditorKind) -> Unit, onRecent: (RecentFile) -> Unit, onRemoveRecent: (RecentFile) -> Unit, onCredits: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.fillMaxHeight().widthIn(max = 680.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding(),
@@ -216,6 +231,11 @@ private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, onOpen: 
             item {
                 Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("Open a file", style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (hasOpenEditor) item {
+                OutlinedButton(onClick = onReturnToEditor, modifier = Modifier.fillMaxWidth()) {
+                    Text("Return to open document")
                 }
             }
             if (problem != null) item {

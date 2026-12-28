@@ -10,6 +10,8 @@ crate-type = ["cdylib", "lib"]
 
 [dependencies]
 deckcraft-model = { path = "../../deckcraft/crates/model" }
+deckcraft-text = { path = "../../deckcraft/crates/text" }
+deckcraft-geom = { path = "../../deckcraft/crates/geom" }
 deckcraft-fonts = { path = "../../deckcraft/crates/fonts" }
 deckcraft-ppt = { path = "../../deckcraft/crates/ppt" }
 deckcraft-pptx = { path = "../../deckcraft/crates/pptx" }

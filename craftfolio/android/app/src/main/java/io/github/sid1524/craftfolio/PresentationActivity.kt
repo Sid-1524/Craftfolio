@@ -1,31 +1,41 @@
 package io.github.sid1524.craftfolio
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import android.provider.OpenableColumns
+import android.util.LruCache
 import uniffi.craftfolio_deck_bridge.Deck
 import uniffi.craftfolio_deck_bridge.DeckInfo
-import uniffi.craftfolio_deck_bridge.SlideText
+import uniffi.craftfolio_deck_bridge.TextTarget
+import uniffi.craftfolio_deck_bridge.SlideDetails
+import uniffi.craftfolio_deck_bridge.SlideSearchHit
+import kotlinx.coroutines.channels.Channel
 import uniffi.craftfolio_deck_bridge.registerFont
 
 private const val MAX_DECK_BYTES = 100 * 1024 * 1024
@@ -40,6 +50,24 @@ class PresentationActivity : ComponentActivity() {
             fontsLoaded = true
         }
     }
+    private val deckLock = Mutex()
+    // The renderer keeps thread-local caches; using one thread also avoids repeated setup per key.
+    private val renderDispatcher = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "presentation-render")
+    }.asCoroutineDispatcher()
+    private val previews = object : LruCache<Int, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
+    }
+    private val thumbnails = object : LruCache<Int, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
+    }
+    private var revision by mutableIntStateOf(0)
+    private var detailsRevision by mutableIntStateOf(0)
+    private var slideDetails by mutableStateOf<SlideDetails?>(null)
+    private var visibleSlides by mutableStateOf<List<Int>>(emptyList())
+    private var searchResults by mutableStateOf<List<SlideSearchHit>>(emptyList())
+    private var selection by mutableStateOf(0 to 0)
+    private var documentTitle by mutableStateOf("Presentation")
     private var deck: Deck? = null
     private var info by mutableStateOf<DeckInfo?>(null)
     private var image by mutableStateOf<Bitmap?>(null)
@@ -48,18 +76,35 @@ class PresentationActivity : ComponentActivity() {
     private var dirty by mutableStateOf(false)
     private var confirmDiscard by mutableStateOf(false)
     private var showAddSlide by mutableStateOf(false)
-    private var editText by mutableStateOf<SlideText?>(null)
+    private var activeText by mutableStateOf<TextTarget?>(null)
+    private var textPending by mutableStateOf(false)
+    private var textFailed by mutableStateOf(false)
+    private var editVersion = 0L
+    private var patchBaseValid = true
+    private data class TextChange(val slide: Int, val id: UInt, val value: String, val version: Long)
+    private val textChanges = Channel<TextChange>(Channel.CONFLATED)
     private var pendingAction: (() -> Unit)? = null
     private var message by mutableStateOf<String?>(null)
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.presentationml.presentation")) { uri -> uri?.let(::saveCopy) }
+    private val choosePicture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::insertPicture) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        lifecycleScope.launch { processTextChanges() }
         when (intent?.action) {
             android.content.Intent.ACTION_VIEW -> intent.data?.let(::open)
             "io.github.sid1524.craftfolio.CREATE" -> newDeck()
         }
         setContent {
+            LaunchedEffect(index, detailsRevision, info?.slideCount) {
+                val current = deck ?: return@LaunchedEffect
+                val selected = index
+                val details = withContext(Dispatchers.IO) {
+                    runCatching { deckLock.withLock { current.slideDetails(selected.toUInt()) to current.visibleSlides().map { it.toInt() } } }.getOrNull()
+                }
+                if (selected == index) { slideDetails = details?.first; visibleSlides = details?.second.orEmpty() }
+            }
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) CraftfolioDark else CraftfolioLight) {
                 BackHandler(enabled = busy || dirty) { if (!busy) requestDiscard { finish() } }
                 if (confirmDiscard) {
@@ -69,18 +114,6 @@ class PresentationActivity : ComponentActivity() {
                         confirmButton = { TextButton(onClick = { confirmDiscard = false; val action = pendingAction; pendingAction = null; action?.invoke() }) { Text("Discard") } },
                         dismissButton = { TextButton(onClick = { confirmDiscard = false; pendingAction = null }) { Text("Keep editing") } })
                 }
-                editText?.let { text ->
-                    var title by remember(text) { mutableStateOf(text.title.orEmpty()) }
-                    var body by remember(text) { mutableStateOf(text.body.orEmpty()) }
-                    AlertDialog(onDismissRequest = { editText = null }, title = { Text("Edit slide text") },
-                        text = { Column {
-                            Text("Changing a placeholder resets its text formatting. Other slide objects are kept.")
-                            if (text.title != null) OutlinedTextField(title, { title = it }, label = { Text("Title") })
-                            if (text.body != null) OutlinedTextField(body, { body = it }, label = { Text("Content") })
-                        } },
-                        confirmButton = { TextButton(onClick = { editText = null; saveSlideText(text.title?.let { title }, text.body?.let { body }) }) { Text("Apply") } },
-                        dismissButton = { TextButton(onClick = { editText = null }) { Text("Cancel") } })
-                }
                 if (showAddSlide) {
                     var title by remember { mutableStateOf("") }
                     var body by remember { mutableStateOf("") }
@@ -89,31 +122,80 @@ class PresentationActivity : ComponentActivity() {
                         confirmButton = { TextButton(onClick = { showAddSlide = false; addSlide(title, body) }) { Text("Add") } },
                         dismissButton = { TextButton(onClick = { showAddSlide = false }) { Text("Cancel") } })
                 }
-                Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 52.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TextButton(enabled = !busy, onClick = { requestDiscard { finish() } }) { Text("Back to Craftfolio") }
-                        Text("Presentation", style = MaterialTheme.typography.headlineMedium)
-                        info?.let { current ->
-                            Text("Slide ${if (current.slideCount == 0u) 0 else index + 1} of ${current.slideCount}")
-                            if (current.legacySource) Text("Legacy PPT: save a copy as PPTX.")
-                            current.warnings.forEach { Text("Import warning: $it", color = MaterialTheme.colorScheme.error) }
-                            image?.let { Image(it.asImageBitmap(), contentDescription = "Slide ${index + 1}", modifier = Modifier.fillMaxWidth()) }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(enabled = !busy && index > 0, onClick = { render(index - 1) }) { Text("Previous") }
-                                OutlinedButton(enabled = !busy && index + 1 < current.slideCount.toLong(), onClick = { render(index + 1) }) { Text("Next") }
-                            }
-                            OutlinedButton(enabled = !busy && current.slideCount > 0u, onClick = { loadSlideText() }) { Text("Edit slide text") }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = !busy, onClick = { showAddSlide = true }) { Text("Add slide") }
-                                OutlinedButton(enabled = !busy, onClick = { save.launch("Presentation.pptx") }) { Text("Save PPTX copy") }
-                            }
-                            if (dirty) Text("Unsaved changes. Save a copy; recovery after the app closes is not available.")
+                PresentationWorkspace(
+                    title = documentTitle, info = info, image = image, index = index,
+                    busy = busy, textPending = textPending || textFailed, textFailed = textFailed, dirty = dirty, message = message, revision = revision,
+                    activeText = activeText,
+                    slideDetails = slideDetails, visibleSlides = visibleSlides,
+                    searchResults = searchResults, onSearch = ::searchSlides,
+                    onInsertText = { x, y -> info?.let { details ->
+                        updateSlide(redraw = true) { addTextBox(index.toUInt(), x * details.widthPoints, y * details.heightPoints) }
+                    } },
+                    onInsertPicture = { choosePicture.launch("image/*") },
+                    onBackground = { rgb -> updateSlide(redraw = true) { setBackground(index.toUInt(), rgb) } },
+                    hasSelection = activeText != null && selection.first != selection.second,
+                    onSelectionChanged = { start, end -> selection = start to end },
+                    onFormat = { style, enabled ->
+                        activeText?.let { target ->
+                            val (start, end) = selection
+                            updateSlide(redraw = true) { formatText(index.toUInt(), target.id, start.toUInt(), end.toUInt(), style, enabled) }
                         }
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        message?.let { Text(it) }
-                    }
-                }
+                    },
+                    onNotes = { value -> updateSlide { setNotes(index.toUInt(), value) } },
+                    onComment = { value -> updateSlide { addComment(index.toUInt(), value, java.time.Instant.now().toString()) } },
+                    onHidden = { value -> updateSlide { setSlideHidden(index.toUInt(), value) } },
+                    onTransition = { kind, all -> updateSlide { setTransition(index.toUInt(), kind, all) } },
+                    onClose = { requestDiscard { finish() } }, onSelect = ::render,
+                    onTextTap = ::selectTextAt, onTextChange = ::changeText, onEndText = { activeText = null }, onAdd = { showAddSlide = true },
+                    onSave = { save.launch("Presentation.pptx") }, onShare = ::shareCopy, loadSlide = ::loadPreview,
+                )
             }
+        }
+    }
+
+    private fun updateSlide(redraw: Boolean = false, action: Deck.() -> Unit) {
+        val current = deck ?: return
+        if (busy || textPending || textFailed) return
+        busy = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { deckLock.withLock { current.action() } } }
+            busy = false
+            result.onSuccess {
+                dirty = true; detailsRevision++; message = null
+                if (redraw) { activeText = null; invalidatePreviews(); render(index) }
+            }
+                .onFailure { message = it.localizedMessage ?: "Could not update the slide." }
+        }
+    }
+
+    private fun searchSlides(query: String) {
+        val current = deck ?: return
+        lifecycleScope.launch {
+            val results = withContext(Dispatchers.IO) { runCatching { deckLock.withLock { current.searchSlides(query) } } }
+            results.onSuccess { searchResults = it }.onFailure { message = it.localizedMessage ?: "Could not search the presentation." }
+        }
+    }
+
+    private fun insertPicture(uri: Uri) {
+        if (busy || textPending || textFailed) return
+        busy = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size().toLong() + count <= 20 * 1024 * 1024) { "Picture is larger than 20 MB." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: error("Could not read the picture.")
+            } }
+            busy = false
+            result.onSuccess { bytes -> updateSlide(redraw = true) { addPicture(index.toUInt(), bytes) } }
+                .onFailure { message = it.localizedMessage ?: "Could not insert the picture." }
         }
     }
 
@@ -130,6 +212,7 @@ class PresentationActivity : ComponentActivity() {
             result.onSuccess { (opened, details) ->
                 deck?.close()
                 deck = opened
+                invalidatePreviews()
                 info = details
                 index = 0
                 image = null
@@ -140,28 +223,90 @@ class PresentationActivity : ComponentActivity() {
         }
     }
 
-    private fun loadSlideText() {
+    private fun selectTextAt(slide: Int, x: Float, y: Float) {
         val current = deck ?: return
-        if (busy) return
+        val details = info ?: return
+        if (busy || textPending || textFailed) return
+        activeText = null
+        index = slide
+        image = previews.get(slide)
         busy = true
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { current.slideText(index.toUInt()) } }
+            val rendered = loadPreview(slide, false)
+            val result = withContext(Dispatchers.IO) {
+                runCatching { deckLock.withLock { current.textAt(slide.toUInt(), x.toDouble() * details.widthPoints, y.toDouble() * details.heightPoints) } }
+            }
             busy = false
-            result.onSuccess { text ->
-                if (text.title == null && text.body == null) message = "This slide has no editable title or content placeholders." else editText = text
-            }.onFailure { message = it.localizedMessage ?: "Could not read slide text." }
+            image = rendered
+            result.onSuccess { target ->
+                activeText = target
+                val caret = target?.selection?.toInt() ?: 0
+                selection = caret to caret
+                message = if (target == null) "No editable text at this position." else null
+            }
+                .onFailure { message = it.localizedMessage ?: "Could not select text." }
         }
     }
 
-    private fun saveSlideText(title: String?, body: String?) {
-        val current = deck ?: return
-        if (busy) return
-        busy = true
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { current.setSlideText(index.toUInt(), title, body) } }
-            busy = false
-            result.onSuccess { dirty = true; render(index) }
-                .onFailure { message = it.localizedMessage ?: "Could not update the slide." }
+    private fun changeText(value: String) {
+        val target = activeText ?: return
+        dirty = true
+        textFailed = false
+        textPending = true
+        editVersion++
+        textChanges.trySend(TextChange(index, target.id, value, editVersion))
+    }
+
+    private suspend fun processTextChanges() {
+        for (change in textChanges) {
+            val current = deck ?: continue
+            val details = info ?: continue
+            // Apply every native edit in order, but reuse the prior slide bitmap outside the
+            // affected area. The conflated channel drops superseded keystrokes while rendering.
+            val previous = image
+            val expectedWidth = (details.widthPoints * minOf(1200.0 / details.widthPoints, 1200.0 / details.heightPoints)).roundToInt()
+            val expectedHeight = (details.heightPoints * minOf(1200.0 / details.widthPoints, 1200.0 / details.heightPoints)).roundToInt()
+            val forceFull = !patchBaseValid || previous == null || previous.width != expectedWidth || previous.height != expectedHeight
+            val result = withContext(renderDispatcher) {
+                runCatching {
+                    deckLock.withLock {
+                        val scale = minOf(1200.0 / details.widthPoints, 1200.0 / details.heightPoints)
+                        val frame = current.editTextFrame(change.slide.toUInt(), change.id, change.value, scale, forceFull)
+                        val patch = Bitmap.createBitmap(frame.image.width.toInt(), frame.image.height.toInt(), Bitmap.Config.ARGB_8888).apply {
+                            copyPixelsFromBuffer(ByteBuffer.wrap(frame.image.pixels))
+                        }
+                        val fullWidth = expectedWidth
+                        val fullHeight = expectedHeight
+                        val bitmap = if (frame.x == 0u && frame.y == 0u && patch.width == fullWidth && patch.height == fullHeight) {
+                            patch
+                        } else {
+                            require(previous != null && previous.width == fullWidth && previous.height == fullHeight) { "The slide preview is unavailable." }
+                            val updated = previous.copy(Bitmap.Config.ARGB_8888, true) ?: error("Could not update the slide preview.")
+                            val replace = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+                            Canvas(updated).drawBitmap(patch, frame.x.toFloat(), frame.y.toFloat(), replace)
+                            updated
+                        }
+                        bitmap to frame.geometry
+                    }
+                }
+            }
+            result.onSuccess { (bitmap, geometry) ->
+                patchBaseValid = true
+                previews.put(change.slide, bitmap)
+                thumbnails.remove(change.slide)
+                if (index == change.slide) image = bitmap
+                if (change.version == editVersion) {
+                    if (activeText?.id == change.id && index == change.slide) activeText = geometry
+                    textPending = false; textFailed = false; message = null
+                }
+            }.onFailure {
+                patchBaseValid = false
+                if (change.version == editVersion) {
+                    textPending = false
+                    textFailed = true
+                    message = "Could not update the slide. Change the text to retry, or discard your changes."
+                }
+            }
         }
     }
 
@@ -170,14 +315,19 @@ class PresentationActivity : ComponentActivity() {
         if (busy) return
         busy = true
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { current.addSlide(title, body) to current.info() } }
+            val result = withContext(Dispatchers.IO) { runCatching { deckLock.withLock { current.addSlide(title, body) to current.info() } } }
             busy = false
-            result.onSuccess { (added, details) -> info = details; dirty = true; render(added.toInt()) }
+            result.onSuccess { (added, details) -> info = details; dirty = true; invalidatePreviews(); render(added.toInt()) }
                 .onFailure { message = it.localizedMessage ?: "Could not add the slide." }
         }
     }
 
     private fun open(uri: Uri) {
+        documentTitle = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()?.substringBeforeLast('.') ?: "Presentation"
         if (busy) return
         busy = true
         message = null
@@ -203,6 +353,7 @@ class PresentationActivity : ComponentActivity() {
             result.onSuccess { (opened, details) ->
                 deck?.close()
                 deck = opened
+                invalidatePreviews()
                 info = details
                 image = null
                 dirty = false
@@ -212,37 +363,59 @@ class PresentationActivity : ComponentActivity() {
         }
     }
 
-    private fun render(target: Int) {
-        val current = deck ?: return
-        val details = info ?: return
-        if (busy) return
-        busy = true
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    installFonts(this@PresentationActivity)
-                    val scale = minOf(1200.0 / details.widthPoints, 1200.0 / details.heightPoints)
-                    val slide = current.renderSlide(target.toUInt(), scale)
-                    Bitmap.createBitmap(slide.width.toInt(), slide.height.toInt(), Bitmap.Config.ARGB_8888).apply {
-                        copyPixelsFromBuffer(ByteBuffer.wrap(slide.pixels))
+    private fun invalidatePreviews() {
+        previews.evictAll()
+        thumbnails.evictAll()
+        revision++
+    }
+
+    private suspend fun loadPreview(target: Int, thumbnail: Boolean): Bitmap? {
+        val current = deck ?: return null
+        val details = info ?: return null
+        previews.get(target)?.let { return it }
+        if (thumbnail) thumbnails.get(target)?.let { return it }
+        return try {
+            withContext(renderDispatcher) {
+                deckLock.withLock {
+                    previews.get(target) ?: (if (thumbnail) thumbnails.get(target) else null) ?: run {
+                        installFonts(this@PresentationActivity)
+                        val limit = if (thumbnail) 320.0 else 1200.0
+                        val scale = minOf(limit / details.widthPoints, limit / details.heightPoints)
+                        val slide = current.renderSlide(target.toUInt(), scale)
+                        Bitmap.createBitmap(slide.width.toInt(), slide.height.toInt(), Bitmap.Config.ARGB_8888).apply {
+                            copyPixelsFromBuffer(ByteBuffer.wrap(slide.pixels))
+                            if (thumbnail) thumbnails.put(target, this) else previews.put(target, this)
+                        }
                     }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null }
+    }
+
+    private fun render(target: Int) {
+        if (busy || textPending || textFailed || target < 0 || target >= (info?.slideCount?.toInt() ?: 0)) return
+        activeText = null
+        index = target
+        image = previews.get(target)
+        busy = true
+        lifecycleScope.launch {
+            val rendered = loadPreview(target, false)
             busy = false
-            result.onSuccess { image = it; index = target; message = null }
-                .onFailure { message = it.localizedMessage ?: "Could not render this slide." }
+            if (rendered != null) { image = rendered; message = null }
+            else message = "Could not render slide ${target + 1}."
         }
     }
 
     private fun saveCopy(uri: Uri) {
         val current = deck ?: return
-        if (busy) return
+        if (busy || textPending || textFailed) return
         runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         busy = true
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = current.exportPptx()
+                    val bytes = deckLock.withLock { current.exportPptx() }
                     contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("Could not write the copy.")
                 }
             }
@@ -255,9 +428,37 @@ class PresentationActivity : ComponentActivity() {
         }
     }
 
+    private fun shareCopy() {
+        val current = deck ?: return
+        if (busy || textPending || textFailed) return
+        busy = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching {
+                val bytes = deckLock.withLock { current.exportPptx() }
+                val directory = java.io.File(cacheDir, "share").apply { mkdirs() }
+                val file = java.io.File(directory, "Presentation.pptx")
+                file.writeBytes(bytes)
+                androidx.core.content.FileProvider.getUriForFile(this@PresentationActivity, "$packageName.files", file)
+            } }
+            busy = false
+            result.onSuccess { uri ->
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(android.content.Intent.createChooser(intent, "Share presentation"))
+            }.onFailure { message = it.localizedMessage ?: "Could not prepare the presentation for sharing." }
+        }
+    }
+
     override fun onDestroy() {
-        deck?.close()
+        val closing = deck
         deck = null
+        CoroutineScope(Dispatchers.IO).launch {
+            deckLock.withLock { closing?.close() }
+            renderDispatcher.close()
+        }
         super.onDestroy()
     }
 }

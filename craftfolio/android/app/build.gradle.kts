@@ -31,7 +31,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 }
 
-// Build DeckCraft's native bridge and generate matching Kotlin bindings for this APK.
+// Build the native presentation renderer with optimizations even in the Android debug APK.
+// Generate matching Kotlin bindings for the resulting bridge.
 val deckDir = rootDir.parentFile.resolve("deck-bridge")
 val cargo = System.getenv("CARGO") ?: run {
     val exe = if (System.getProperty("os.name").lowercase().startsWith("windows")) "cargo.exe" else "cargo"
@@ -43,7 +44,9 @@ val deckKotlin = layout.buildDirectory.dir("generated/deck/kotlin")
 val buildDeck by tasks.registering(Exec::class) {
     workingDir(deckDir)
     environment("ANDROID_NDK_HOME", androidComponents.sdkComponents.ndkDirectory.get().asFile.absolutePath)
-    commandLine(cargo, "ndk", "-t", craftfolioAbi, "--platform", "29", "-o", deckJni.get().asFile.absolutePath, "build", "--locked")
+    // Do not let a newer library from an earlier build profile mask this build's output.
+    doFirst { delete(deckJni.get().file("$craftfolioAbi/libcraftfolio_deck_bridge.so").asFile) }
+    commandLine(cargo, "ndk", "-t", craftfolioAbi, "--platform", "29", "-o", deckJni.get().asFile.absolutePath, "build", "--release", "--locked")
     outputs.dir(deckJni)
     outputs.upToDateWhen { false }
 }
