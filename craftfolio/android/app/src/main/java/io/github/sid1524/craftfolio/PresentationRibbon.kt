@@ -23,9 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val PresentationAccent = Color(0xffc34b2d)
-private val RibbonGray = Color(0xffe5e5e5)
-private val IconGray = Color(0xff555555)
+internal val PresentationAccent: Color @Composable get() = MaterialTheme.colorScheme.primary
+private val RibbonGray: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+private val IconGray: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 internal enum class RibbonTab(val label: String) {
     HOME("Home"), INSERT("Insert"), DRAW("Draw"), DESIGN("Design"), TRANSITIONS("Transitions"),
@@ -67,7 +67,7 @@ internal fun PresentationIcon(name: String, modifier: Modifier = Modifier, color
 @Composable
 internal fun PresentationIconButton(name: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(Modifier.size(48.dp).semantics { contentDescription = description }.clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        PresentationIcon(name, Modifier.size(24.dp), if (enabled) IconGray else Color.LightGray)
+        PresentationIcon(name, Modifier.size(24.dp), if (enabled) IconGray else MaterialTheme.colorScheme.outline)
     }
 }
 
@@ -81,13 +81,13 @@ internal data class RibbonActions(
 
 @Composable
 private fun RibbonRow(label: String, icon: String, enabled: Boolean = true, arrow: Boolean = false, onClick: () -> Unit = {}) {
-    val tint = if (enabled) IconGray else Color.LightGray
-    Row(Modifier.fillMaxWidth().height(48.dp).background(Color.White).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val tint = if (enabled) IconGray else MaterialTheme.colorScheme.outline
+    Row(Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surface).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         PresentationIcon(icon, Modifier.size(22.dp), tint)
         Text(label, Modifier.weight(1f).padding(start = 18.dp), color = tint, fontSize = 16.sp, maxLines = 1)
-        if (arrow) Text("›", color = tint, fontSize = 26.sp)
+        if (arrow) Text("â€º", color = tint, fontSize = 26.sp)
     }
-    HorizontalDivider(color = Color(0xffeeeeee))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -107,7 +107,7 @@ internal fun PresentationRibbon(
         }
         return
     }
-    Column(Modifier.fillMaxWidth().height(350.dp).background(Color.White)) {
+    Column(Modifier.fillMaxWidth().height(350.dp).background(MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().height(48.dp).background(RibbonGray), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Row(Modifier.clickable { categories = true }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,15 +125,15 @@ internal fun PresentationRibbon(
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
                 RibbonTab.HOME -> {
-                    item { Row(Modifier.fillMaxWidth().height(48.dp).background(Color.White), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceAround) {
-                        Text("Font", color = Color.LightGray); Text("Font Size", color = Color.LightGray)
-                    }; HorizontalDivider(color = Color(0xffeeeeee)) }
-                    item { Row(Modifier.fillMaxWidth().height(48.dp).background(Color.White), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                    item { Row(Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surface), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceAround) {
+                        Text("Font", color = MaterialTheme.colorScheme.outline); Text("Font Size", color = MaterialTheme.colorScheme.outline)
+                    }; HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+                    item { Row(Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surface), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                         listOf(Triple("B", "bold", FontStyle.Normal), Triple("I", "italic", FontStyle.Italic), Triple("U", "underline", FontStyle.Normal)).forEach { (label, id, style) ->
-                            Text(label, Modifier.clickable(enabled = hasSelection) { actions.format(id, true) }.padding(8.dp), color = if (hasSelection) IconGray else Color.LightGray, fontSize = 22.sp, fontWeight = if (id == "bold") FontWeight.Bold else FontWeight.Normal, fontStyle = style)
+                            Text(label, Modifier.clickable(enabled = hasSelection) { actions.format(id, true) }.padding(8.dp), color = if (hasSelection) IconGray else MaterialTheme.colorScheme.outline, fontSize = 22.sp, fontWeight = if (id == "bold") FontWeight.Bold else FontWeight.Normal, fontStyle = style)
                         }
-                        Text("ab", color = Color.LightGray); Text("x₂", color = Color.LightGray); Text("x²", color = Color.LightGray)
-                    }; HorizontalDivider(color = Color(0xffeeeeee)) }
+                        Text("ab", color = MaterialTheme.colorScheme.outline); Text("xâ‚‚", color = MaterialTheme.colorScheme.outline); Text("xÂ²", color = MaterialTheme.colorScheme.outline)
+                    }; HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
                     item { RibbonRow("Font Color", "text", enabled = false, arrow = true) }
                     item { RibbonRow("Clear Formatting", "text", enabled = false) }
                     item { RibbonRow("More Formatting", "text", enabled = hasSelection, arrow = true, onClick = actions.formatOptions) }

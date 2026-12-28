@@ -969,7 +969,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * Extra Features ▸ the status bar in documents: shown with the viewer's bars, and the page uses the
      * whole screen when they hide (off: the reference's black band where the camera is).
      */
-    var statusBarInDocuments by mutableStateOf(appPrefs.getBoolean("statusBarInDocuments", false))
+    var statusBarInDocuments by mutableStateOf(appPrefs.getBoolean("statusBarInDocuments", true))
         private set
 
     fun updateStatusBarInDocuments(on: Boolean) {

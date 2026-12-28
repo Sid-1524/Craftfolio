@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import io.github.sid1524.craftfolio.design.CraftfolioDesign
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,6 +59,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         recents = loadRecents()
         setContent {
             var showCredits by remember { mutableStateOf(false) }
@@ -194,24 +197,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-internal val CraftfolioLight = lightColorScheme(
-    primary = Color(0xFF006B62), onPrimary = Color.White,
-    primaryContainer = Color(0xFFBCEDE3), onPrimaryContainer = Color(0xFF003731),
-    secondaryContainer = Color(0xFFDBE8E4), onSecondaryContainer = Color(0xFF263D39),
-    tertiaryContainer = Color(0xFFFFDDBD), onTertiaryContainer = Color(0xFF3C1C00),
-    background = Color(0xFFF5F8F6), onBackground = Color(0xFF17211F),
-    surface = Color(0xFFF5F8F6), onSurface = Color(0xFF17211F),
-    surfaceVariant = Color(0xFFDBE5E1), onSurfaceVariant = Color(0xFF3F4946),
-)
-internal val CraftfolioDark = darkColorScheme(
-    primary = Color(0xFF70D8C9), onPrimary = Color(0xFF003731),
-    primaryContainer = Color(0xFF005048), onPrimaryContainer = Color(0xFFBCEDE3),
-    secondaryContainer = Color(0xFF354B47), onSecondaryContainer = Color(0xFFCEE6DE),
-    tertiaryContainer = Color(0xFF633F1B), onTertiaryContainer = Color(0xFFFFDDBD),
-    background = Color(0xFF101A18), onBackground = Color(0xFFDFE9E5),
-    surface = Color(0xFF101A18), onSurface = Color(0xFFDFE9E5),
-    surfaceVariant = Color(0xFF3F4946), onSurfaceVariant = Color(0xFFBEC9C5),
-)
+internal val CraftfolioLight = CraftfolioDesign.Light
+internal val CraftfolioDark = CraftfolioDesign.Dark
 
 @Composable
 private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, hasOpenEditor: Boolean, onReturnToEditor: () -> Unit, onOpen: () -> Unit, onNew: (EditorKind) -> Unit, onRecent: (RecentFile) -> Unit, onRemoveRecent: (RecentFile) -> Unit, onCredits: () -> Unit) {

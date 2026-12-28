@@ -1,6 +1,7 @@
 // Modified for Craftfolio integration from gridcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.gridcraft.ui
 
+import io.github.sid1524.craftfolio.design.CraftfolioDesign
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -21,77 +22,79 @@ object GridColors {
     var dark by mutableStateOf(false)
         internal set
 
+    private val theme get() = CraftfolioDesign.colors(dark)
+
     private fun pick(light: Long, dark: Long) = Color(if (this.dark) dark else light)
 
     /** Tab and panel titles, their icons, the selection. */
-    val Accent get() = pick(0xFF1F9D55, 0xFF5BC98C)
+    val Accent get() = theme.primary
 
     /** Small coloured parts of icons (list bullets, the strip's more arrow). */
-    val AccentLight get() = pick(0xFF2BB065, 0xFF5BC98C)
-    val AccentDisabled get() = pick(0xFF94D2AF, 0xFF2F5A43)
+    val AccentLight get() = theme.primary
+    val AccentDisabled get() = theme.outline
     /** The band behind a chosen tile (Line Style, Cell Styles): GridCraft's green at full strength in both themes. */
-    val ChosenBand get() = pick(0xFF1F9D55, 0xFF1F9D55)
+    val ChosenBand get() = theme.primary
 
     /** The tab list: its rows, the current tab's row, and their labels. */
-    val PopupFill get() = pick(0xFF1F9D55, 0xFF212121)
+    val PopupFill get() = theme.primary
     val PopupCurrent get() = pick(0xFFF3F3F3, 0xFF000000)
     val OnPopup = Color(0xFFFFFFFF)
-    val OnPopupCurrent get() = pick(0xFF187A42, 0xFF5BC98C)
+    val OnPopupCurrent get() = theme.primary
 
     /** The edge of Tell Me's search field. */
     val TellMeEdge get() = pick(0xFF8A8A8A, 0xFF6E6E6E)
 
     /** The palette header's Tell Me, Undo and Redo. */
-    val HeaderIcon get() = pick(0xFF1F9D55, 0xFFCACACA)
+    val HeaderIcon get() = theme.primary
 
     /**
      * The palette header's tab-switch arrows, collapse arrow and Back: the accent in light; in
      * dark white, light grey and grey, as the phone app draws them.
      */
-    val SwitchIcon get() = pick(0xFF1F9D55, 0xFFFFFFFF)
-    val CollapseIcon get() = pick(0xFF187A42, 0xFFE8E8E8)
-    val BackIcon get() = pick(0xFF1F9D55, 0xFF6E6E6E)
-    val HeaderIconDisabled get() = pick(0xFF94D2AF, 0xFF575757)
+    val SwitchIcon get() = theme.primary
+    val CollapseIcon get() = theme.primary
+    val BackIcon get() = theme.primary
+    val HeaderIconDisabled get() = theme.outline
 
     /** Bottom sheets (the header's overflow). */
-    val Sheet get() = pick(0xFFFFFFFF, 0xFF1F1F1F)
+    val Sheet get() = theme.surface
 
     /** The floating toolbar's icons, and the circle behind a button that is on. */
     val OnPill get() = pick(0xFF242424, 0xFFFFFFFF)
     val PillOn get() = pick(0xFFDADADA, 0xFF575757)
 
     /** Bars at the top, the floating toolbar and pill. */
-    val Bar get() = pick(0xFFFFFFFF, 0xFF292929)
-    val BarEdge get() = pick(0xFFE4E4E4, 0xFF303030)
+    val Bar get() = theme.surface
+    val BarEdge get() = theme.outlineVariant
 
     /** The landing page: the account circle and its figure, the current bottom tab's pill. */
     val Avatar = Color(0xFFE6E6E6)
     val OnAvatar = Color(0xFF242424)
-    val NavPill get() = pick(0xFFD3EBDD, 0xFF0E4A2B)
+    val NavPill get() = theme.primaryContainer
 
     /** Behind the status bar, the header, and the band the command bar floats on. */
-    val StatusBand get() = pick(0xFFFFFFFF, 0xFF212121)
+    val StatusBand get() = theme.surface
 
     /** The formula bar along the bottom, and the line under it (also the command bar's divider). */
     val FormulaFill get() = pick(0xFFFFFFFF, 0xFF000000)
     val BarLine get() = pick(0xFFE4E4E4, 0xFF4D4D4D)
 
     /** Text and icons on the bars and in the palette. */
-    val OnBar get() = pick(0xFF505050, 0xFFE1E1E1)
-    val Disabled get() = pick(0xFFB9B9B9, 0xFF666666)
+    val OnBar get() = theme.onSurface
+    val Disabled get() = theme.outline
 
     /** The palette's header. */
-    val Strip get() = pick(0xFFE6E6E6, 0xFF212121)
-    val OnStrip get() = pick(0xFF3A3A38, 0xFFD4D4D4)
-    val StripMore get() = pick(0xFFD2D2D2, 0xFF303030)
-    val HeaderDivider get() = pick(0xFFC5C5C5, 0xFF303030)
+    val Strip get() = theme.surfaceVariant
+    val OnStrip get() = theme.onSurfaceVariant
+    val StripMore get() = theme.surfaceVariant
+    val HeaderDivider get() = theme.outlineVariant
 
     /** The palette's lists. */
-    val Surface get() = pick(0xFFFFFFFF, 0xFF141414)
-    val OnSurface get() = pick(0xFF505050, 0xFFE1E1E1)
-    val Divider get() = pick(0xFFF3F3F3, 0xFF292929)
-    val Section get() = pick(0xFFE6E6E6, 0xFF404040)
-    val Pressed get() = pick(0xFFD2D2D2, 0xFF303030)
+    val Surface get() = theme.surface
+    val OnSurface get() = theme.onSurface
+    val Divider get() = theme.outlineVariant
+    val Section get() = theme.surfaceVariant
+    val Pressed get() = theme.primaryContainer
 
     /** The box of a prompt's tick box (the headers prompt under a new table). */
     val TickBox get() = pick(0xFFC8C8C8, 0xFF444444)
@@ -116,12 +119,12 @@ object GridColors {
 
     /** Text typed into a cell, and the selection's edge, handles and marks, on the light sheet. */
     val OnCells = Color(0xFF242424)
-    val SheetAccent = Color(0xFF1F9D55)
+    val SheetAccent = CraftfolioDesign.Light.primary
     /** Number samples shown red (negative numbers in red), and the lines drawn on Line Style's white tiles. */
     val SampleRed = Color(0xFFE5483D)
     val LineInk = Color(0xFF3C3C3C)
 
-    /** The outline band beside the headers, its level and −/+ buttons, and their digits and lines. */
+    /** The outline band beside the headers, its level and âˆ’/+ buttons, and their digits and lines. */
     val OutlineBand get() = pick(0xFFFFFFFF, 0xFFF1F1F1)
     val OutlineButton = Color(0xFFD2D2D2)
     val OutlineInk get() = pick(0xFF616161, 0xFF333333)
@@ -144,7 +147,7 @@ object GridColors {
     val Card get() = pick(0xFFF0F0F0, 0xFF404040)
     val CardSearch get() = pick(0xFFF5F5F5, 0xFF303030)
     val Segment get() = pick(0xFFE6E6E6, 0xFF3D3D3D)
-    val SegmentOn = Color(0xFF1F9D55)
+    val SegmentOn = CraftfolioDesign.Light.primary
     /** The Shapes gallery's drawings: a shape's fill and outline (lines in the fill colour). */
     val ShapeTileFill get() = pick(0xFF2E5F80, 0xFF2E5F80)
     val ShapeTileLine get() = pick(0xFF0F2A3D, 0xFF0F2A3D)
@@ -192,11 +195,7 @@ fun GridcraftTheme(choice: String = "system", content: @Composable () -> Unit) {
     // set before anything below reads a colour
     if (GridColors.dark != dark) GridColors.dark = dark
     MaterialTheme(
-        colorScheme = if (dark) {
-            darkColorScheme(primary = GridColors.Accent, surface = GridColors.Surface, onSurface = GridColors.OnSurface)
-        } else {
-            lightColorScheme(primary = GridColors.Accent, surface = GridColors.Surface, onSurface = GridColors.OnSurface)
-        },
+        colorScheme = CraftfolioDesign.colors(dark),
     ) {
         // pressed controls turn grey, as in the reference app, rather than rippling; text is set
         // without the extra letter spacing Material adds

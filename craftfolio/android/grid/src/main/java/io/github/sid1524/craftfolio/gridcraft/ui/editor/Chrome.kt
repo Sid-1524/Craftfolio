@@ -1,6 +1,7 @@
 // Modified for Craftfolio integration from gridcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.gridcraft.ui.editor
 
+import io.github.sid1524.craftfolio.design.craftfolioEditorBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,12 +107,12 @@ fun Modifier.topEdge(color: Color): Modifier = drawBehind {
 private val BAR_HEIGHT = 56.dp
 private val BAR_BUTTON = 48.dp
 
-/** Editing: close, the workbook's name, Undo (while there is something to undo), Share, and ⋯ (its sheet: [MoreSheet]). */
+/** Editing: close, the workbook's name, Undo (while there is something to undo), Share, and â‹¯ (its sheet: [MoreSheet]). */
 @Composable
 fun EditorHeader(vm: AppViewModel) {
-    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).background(GridColors.StatusBand).bottomEdge(GridColors.BarEdge), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.craftfolioEditorBar(), verticalAlignment = Alignment.CenterVertically) {
         BarButton(LucideIcons.X.glyph(), GridColors.OnBar, vm::closeWorkbook, width = BAR_BUTTON, height = BAR_HEIGHT, label = "Back")
-        Text(vm.fileName, color = GridColors.OnBar, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        Text(vm.fileName, color = GridColors.OnBar, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp))
         // Undo shows while there is something to undo, as the phone app's header has it
         if (vm.info?.canUndo == true) BarButton(LucideIcons.Undo2.glyph(), GridColors.OnBar, vm::undo, width = BAR_BUTTON, height = BAR_HEIGHT, label = "Undo")
         Box {
@@ -131,7 +133,7 @@ fun EditorHeader(vm: AppViewModel) {
     }
 }
 
-/** The header's ⋯: a sheet from the bottom with Draw with Pen, Share as PDF, Save, Save As, Print, then Settings. */
+/** The header's â‹¯: a sheet from the bottom with Draw with Pen, Share as PDF, Save, Save As, Print, then Settings. */
 @Composable
 fun MoreSheet(vm: AppViewModel) {
     val top = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
@@ -260,13 +262,13 @@ fun FormulaBar(vm: AppViewModel) {
 
 /**
  * The command bar floating over the bottom band, as the phone app has it: the sheet (a tap brings
- * back the sheets bar), Find, Apply Filter, Fill Color, and ⋯, which opens the palette.
+ * back the sheets bar), Find, Apply Filter, Fill Color, and â‹¯, which opens the palette.
  */
 @Composable
 fun CommandBar(vm: AppViewModel) {
     val info = vm.info ?: return
     val shape = RoundedCornerShape(24.dp)
-    // typing in a shape: Bold, Italic, Underline and ⋯, as the phone app's bar then
+    // typing in a shape: Bold, Italic, Underline and â‹¯, as the phone app's bar then
     val typing = vm.selectedObject?.takeIf { vm.editingShapeText == it.id.toLong() }
     if (typing != null) {
         Box(Modifier.fillMaxWidth().background(GridColors.StatusBand).padding(start = 16.dp, top = 8.dp, bottom = 8.dp)) {
@@ -929,7 +931,7 @@ private fun FilterColors(vm: AppViewModel) {
     }
 }
 
-/** Sort Ascending or Descending: a large rounded button, an A–Z (or Z–A) arrow over its label. */
+/** Sort Ascending or Descending: a large rounded button, an Aâ€“Z (or Zâ€“A) arrow over its label. */
 @Composable
 private fun SortButton(label: String, ascending: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
@@ -942,7 +944,7 @@ private fun SortButton(label: String, ascending: Boolean, modifier: Modifier, on
                 Text(if (ascending) "A" else "Z", color = GridColors.FilteredRow, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
                 Text(if (ascending) "Z" else "A", color = GridColors.OnSettings, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Text("↓", color = GridColors.OnSettings, fontSize = 18.sp)
+            Text("â†“", color = GridColors.OnSettings, fontSize = 18.sp)
         }
         Text(label, color = GridColors.OnSettings, fontSize = 15.sp)
     }

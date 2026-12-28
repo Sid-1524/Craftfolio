@@ -15,6 +15,8 @@ The Android Kotlin files in `craftfolio/android/pdf`, `grid` and `word` that cor
 
 A shared launcher routes supported URIs to internal editor activities in the same Android application and task. The PDF, spreadsheet and document modules retain their upstream editing engines and much of their interface. DeckCraft is accessed through a Rust/UniFFI presentation bridge. Distinct files can be opened in separate editor sessions. Reopening a tracked source URI resumes the existing session when it can be targeted safely; otherwise the launcher avoids starting a conflicting session. The workspace offers a way to return to the most recently active editor.
 
+The Android `design` module defines Craftfolio's shared light and dark colors and editor header treatment. The launcher and all four editors use these shared design tokens; each editor retains the controls needed for its document type. PDF e-ink mode keeps its high-contrast palette.
+
 Presentation support covers basic slide rendering, new slides, placeholder editing, PPT/PPTX import, and saving a PPTX copy. It is incomplete: there is no full desktop feature parity or presentation auto-recovery, placeholder editing resets formatting, and imported content can be lost. A legacy PPT must not be overwritten with PPTX bytes.
 
 The debug build has been smoke-tested on an Android emulator, including a PDF open and failure case, spreadsheet and document saves, and presentation creation and export. More work remains to validate format fidelity, file permissions, process restoration, accessibility, performance, and physical devices. The development build is not release-ready. See the root README for setup and build commands, and ACKNOWLEDGEMENTS.md and the upstream notices for licensing.

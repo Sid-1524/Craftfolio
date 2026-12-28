@@ -1,6 +1,7 @@
 package io.github.sid1524.craftfolio
 
 import android.graphics.Bitmap
+import io.github.sid1524.craftfolio.design.craftfolioEditorBar
 
 import androidx.activity.compose.BackHandler
 
@@ -57,9 +58,9 @@ import uniffi.craftfolio_deck_bridge.TextTarget
 import uniffi.craftfolio_deck_bridge.SlideDetails
 import uniffi.craftfolio_deck_bridge.SlideSearchHit
 
-private val Workspace = Color(0xffdedede)
+private val Workspace: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 
-private val Accent = Color(0xffb9472f)
+private val Accent: Color @Composable get() = MaterialTheme.colorScheme.primary
 
 @Composable
 
@@ -152,19 +153,20 @@ internal fun PresentationWorkspace(
             confirmButton = { TextButton(onClick = { panel = null }) { Text("Close") } })
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().background(Color.White)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
 
-        if ((!presenting || controlsVisible) && !(editing && ribbonExpanded)) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if ((!presenting || controlsVisible) && !(editing && ribbonExpanded)) Row(Modifier.craftfolioEditorBar().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 
             PresentationIconButton(if (editing || presenting) "check" else "close", if (editing || presenting) "Done" else "Close", enabled = !busy && (!textPending || textFailed)) { if (textFailed) onClose() else { focus.clearFocus(); onEndText(); if (presenting) presenting = false else if (editing) editing = false else onClose() } }
 
-            if (!editing) Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.DarkGray, style = MaterialTheme.typography.titleMedium)
+            if (!editing) Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
             else Spacer(Modifier.weight(1f))
 
             if (!presenting) {
                 if (editing) PresentationIconButton("text", "Formatting", enabled = info != null && !busy && !textPending) { ribbonTab = RibbonTab.HOME; ribbonExpanded = true }
                 if (editing) PresentationIconButton("cloud", "Cloud save unavailable", enabled = false) {}
                 if (!editing) PresentationIconButton("edit", "Edit", enabled = info != null && !busy && !textPending) { focus.clearFocus(); onEndText(); editing = true }
+                if (!editing) PresentationIconButton("share", "Share", enabled = info != null && !busy && !textPending, onClick = onShare)
                 PresentationIconButton("search", "Search", enabled = info != null && !busy && !textPending) { onSearch(""); panel = "search" }
                 if (editing) PresentationIconButton("play", "Start slide show", enabled = visibleSlides.isNotEmpty() && !busy && !textPending) { startShow(false) }
                 if (editing) PresentationIconButton("undo", "Undo", enabled = false) {}
@@ -231,24 +233,24 @@ internal fun PresentationWorkspace(
                         }
                     }
                 }
-                if (placingText) Surface(Modifier.align(Alignment.TopCenter).padding(8.dp), shape = RoundedCornerShape(8.dp), color = Color.White, shadowElevation = 3.dp) { Text("Tap the slide to place a text box", Modifier.padding(10.dp), color = Color.DarkGray) }
+                if (placingText) Surface(Modifier.align(Alignment.TopCenter).padding(8.dp), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) { Text("Tap the slide to place a text box", Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurface) }
             }
             if (presenting) {
-                if (controlsVisible) Text("${index + 1} / $count", Modifier.align(Alignment.CenterHorizontally).padding(12.dp), color = Color.DarkGray)
+                if (controlsVisible) Text("${index + 1} / $count", Modifier.align(Alignment.CenterHorizontally).padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 if (!ribbonExpanded) {
                     Row(Modifier.fillMaxWidth().background(Workspace).padding(end = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         PresentationIconButton("notes", "Notes", enabled = !busy && !textPending) { panel = "notes" }
-                        Text("Notes", Modifier.clickable(enabled = !busy && !textPending) { panel = "notes" }, color = Color.DarkGray)
+                        Text("Notes", Modifier.clickable(enabled = !busy && !textPending) { panel = "notes" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(24.dp))
                         PresentationIconButton("comment", "Comments", enabled = !busy && !textPending) { panel = "comments" }
-                        Text("Comments", Modifier.clickable(enabled = !busy && !textPending) { panel = "comments" }, color = Color.DarkGray)
+                        Text("Comments", Modifier.clickable(enabled = !busy && !textPending) { panel = "comments" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     LazyRow(Modifier.fillMaxWidth().background(Workspace), contentPadding = PaddingValues(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(count) { slide ->
                             Column(Modifier.width(108.dp).clickable(enabled = !busy && !textPending) { focus.clearFocus(); onEndText(); onSelect(slide) }) {
                                 SlidePreview(slide, revision, ratio, loadSlide, Modifier.fillMaxWidth().border(if (slide == index) 2.dp else 0.dp, if (slide == index) Accent else Color.Transparent), thumbnail = true, bitmapOverride = if (slide == index) image else null)
-                                Text("${slide + 1}", Modifier.fillMaxWidth().background(if (slide == index) Accent else Workspace).padding(start = 4.dp), color = if (slide == index) Color.White else Color.Black)
+                                Text("${slide + 1}", Modifier.fillMaxWidth().background(if (slide == index) Accent else Workspace).padding(start = 4.dp), color = if (slide == index) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         item { PresentationIconButton("add", "New slide", enabled = !busy && !textPending, onClick = onAdd) }
@@ -285,7 +287,7 @@ internal fun PresentationWorkspace(
 
                 }
 
-                Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), shape = RoundedCornerShape(40.dp), shadowElevation = 8.dp, color = Color.White) {
+                Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), shape = RoundedCornerShape(40.dp), shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
 
                     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 

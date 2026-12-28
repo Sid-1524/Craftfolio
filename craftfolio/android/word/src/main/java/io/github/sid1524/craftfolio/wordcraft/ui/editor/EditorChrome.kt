@@ -1,6 +1,7 @@
 // Modified for Craftfolio integration from wordcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.wordcraft.ui.editor
 
+import io.github.sid1524.craftfolio.design.craftfolioEditorBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -75,9 +77,9 @@ private val BAR_BUTTON = 48.dp
 /** Reading: close, the name, then Edit, Share, Find and More. */
 @Composable
 fun ViewTopBar(title: String, onClose: () -> Unit, onEdit: () -> Unit, onShare: () -> Unit, onFind: () -> Unit, onMore: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).background(WordColors.Bar).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.craftfolioEditorBar().padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton(LucideIcons.X.glyph(), WordColors.OnBar, onClose, width = BAR_HEIGHT, height = BAR_HEIGHT, label = "Close")
-        Text(title, color = WordColors.OnBar, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(title, color = WordColors.OnBar, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         BarButton(LucideIcons.PenLine.glyph(), WordColors.OnBar, onEdit, width = BAR_BUTTON, height = BAR_HEIGHT, label = "Edit")
         BarButton(LucideIcons.Share2.glyph(), WordColors.OnBar, onShare, width = BAR_BUTTON, height = BAR_HEIGHT, label = "Share")
         BarButton(LucideIcons.Search.glyph(), WordColors.OnBar, onFind, width = BAR_BUTTON, height = BAR_HEIGHT, label = "Find")
@@ -101,7 +103,7 @@ fun EditTopBar(
     onUndo: () -> Unit,
     onMore: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).shadow(2.dp).background(WordColors.Bar).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.craftfolioEditorBar().padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton(LucideIcons.Check.glyph(), WordColors.OnBar, onDone, width = BAR_HEIGHT, height = BAR_HEIGHT, label = "Done")
         Spacer(Modifier.weight(1f))
         BarButton(LucideIcons.PenTool.glyph(), WordColors.OnBar, onShowCommands, width = BAR_BUTTON, height = BAR_HEIGHT, label = "Show Commands")
@@ -158,8 +160,8 @@ fun textPillItems(
     PillItem(LucideIcons.ListOrdered.glyph(), state?.numbering == true) { onCommand("para.numbering") },
     PillItem(LucideIcons.ListIndentIncrease.glyph()) { onCommand("para.indent") },
     PillItem(LucideIcons.ListIndentDecrease.glyph()) { onCommand("para.outdent") },
-    PillItem(Glyph.Letters("›¶"), state?.rtl == false) { onCommand("para.ltr") },
-    PillItem(Glyph.Letters("¶‹"), state?.rtl == true) { onCommand("para.rtl") },
+    PillItem(Glyph.Letters("â€ºÂ¶"), state?.rtl == false) { onCommand("para.ltr") },
+    PillItem(Glyph.Letters("Â¶â€¹"), state?.rtl == true) { onCommand("para.rtl") },
     PillItem(LucideIcons.MessageSquarePlus.glyph(), onClick = onComment),
     PillItem(LucideIcons.Link.glyph(), onClick = onLink),
     PillItem(LucideIcons.Image.glyph(), onClick = onPicture),
@@ -171,7 +173,7 @@ fun textPillItems(
 /**
  * Editing, while the palette is closed: a rounded bar floating over the pages above the keyboard,
  * from the start side: Insert (+) unless [onInsert] is null (a selected object's bar), as many of
- * [items] as fit, and More (⋮), which opens the palette. Cut short, it spans the width with More at the end; otherwise it is just long enough.
+ * [items] as fit, and More (â‹®), which opens the palette. Cut short, it spans the width with More at the end; otherwise it is just long enough.
  */
 @Composable
 fun FloatingToolbar(items: List<PillItem>, onInsert: (() -> Unit)?, onMore: () -> Unit, modifier: Modifier = Modifier) {
@@ -192,7 +194,7 @@ fun FloatingToolbar(items: List<PillItem>, onInsert: (() -> Unit)?, onMore: () -
 
 /**
  * The floating toolbar after Insert (+): a narrower bar of what can go in at the caret, with
- * Close (X) to go back and More (⋮) for the Insert tab.
+ * Close (X) to go back and More (â‹®) for the Insert tab.
  */
 @Composable
 fun InsertToolbar(

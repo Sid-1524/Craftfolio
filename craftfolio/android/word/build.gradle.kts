@@ -9,6 +9,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+dependencies { implementation(project(":design")) }
+
 // The Rust half of the app: this Gradle project is the android/ folder of the `wordcraft-android`
 // crate (apps/wordcraft-android), which sits in the WordCraft cargo workspace two folders up.
 val cargoWorkspaceDir: File = File(rootDir.parentFile.parentFile, "wordcraft-android")

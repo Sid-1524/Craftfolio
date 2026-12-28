@@ -1,6 +1,7 @@
 // Modified for Craftfolio integration from pdfcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.pdfcraft.ui.viewer
 
+import io.github.sid1524.craftfolio.design.craftfolioEditorBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,23 +96,21 @@ fun ViewerTopBar(
     moreOpen: Boolean,
     /** A tool with its own title (Edit PDF): Done, the title and Undo only. */
     title: String? = null,
+    documentTitle: String? = null,
     /** What Undo and Redo would take back or bring back, for their menu. */
     undoLabel: String? = null,
     redoLabel: String? = null,
 ) {
     val c = pdfColors
     Row(
-        Modifier.fillMaxWidth().height(TopBarHeight).background(c.surface).drawBehind {
-            val line = 1.dp.toPx()
-            drawRect(c.divider, Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line))
-        }.padding(bottom = 1.dp),
+        Modifier.craftfolioEditorBar().padding(bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
             if (toolActive && doneIsCheck) {
                 BarIcon(LucideIcons.Check, stringResource(R.string.common_done), onBack, tint = c.toolAccent)
             } else {
-                BarIcon(LucideIcons.ArrowLeft, stringResource(R.string.common_back), onBack, iconSize = 27.dp)
+                BarIcon(LucideIcons.X, stringResource(R.string.common_back), onBack, iconSize = 24.dp)
             }
         }
         if (title != null) {
@@ -122,12 +121,11 @@ fun ViewerTopBar(
             return@Row
         }
         if (!toolActive) {
-            BarDivider(height = 24.dp)
-            Spacer(Modifier.width(14.dp))
-            // with something to undo the reference shrinks the switch to a plain speaker button
-            if (canUndo && !readingAloud) BarIcon(LucideIcons.Volume2, stringResource(R.string.common_tool_read_aloud), onReadAloud) else ReadAloudSwitch(readingAloud, onReadAloud)
+            Text(documentTitle.orEmpty(), color = c.label, style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            BarIcon(LucideIcons.Volume2, stringResource(R.string.common_tool_read_aloud), onReadAloud, selected = readingAloud)
         }
-        Spacer(Modifier.weight(1f))
+        if (toolActive) Spacer(Modifier.weight(1f))
         // while reading aloud the bar holds only back and the switch, as the reference's
         if (readingAloud && !toolActive) {
             Spacer(Modifier.width(10.dp))
@@ -141,8 +139,8 @@ fun ViewerTopBar(
         } else if (canUndo) {
             UndoMenuButton(canUndo, canRedo, onUndo, onRedo, undoLabel, redoLabel)
         }
-        if (onSearch != null) BarIcon(LucideIcons.Search, stringResource(R.string.viewer_find_in_document), onSearch)
         BarIcon(LucideIcons.Share2, stringResource(R.string.common_share), onShare)
+        if (onSearch != null) BarIcon(LucideIcons.Search, stringResource(R.string.viewer_find_in_document), onSearch)
         BarIcon(LucideIcons.EllipsisVertical, stringResource(R.string.common_more_options), onMore, selected = moreOpen)
         Spacer(Modifier.width(10.dp))
     }

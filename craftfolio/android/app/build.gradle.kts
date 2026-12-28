@@ -23,6 +23,7 @@ android {
     packaging { jniLibs.pickFirsts.add("**/libjnidispatch.so") }
 }
 dependencies {
+    implementation(project(":design"))
     implementation(project(":pdf"))
     implementation(project(":grid"))
     implementation(project(":word"))

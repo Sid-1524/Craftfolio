@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+dependencies { implementation(project(":design")) }
+
 // The Rust half of the app: this Gradle project is the android/ folder of the `pdfcraft-android`
 // crate (apps/pdfcraft-android), which sits in the PdfCraft cargo workspace two folders up.
 val cargoWorkspaceDir: File = File(rootDir.parentFile.parentFile, "pdfcraft-android")

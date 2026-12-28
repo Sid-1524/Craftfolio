@@ -8,6 +8,7 @@ import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,7 +91,7 @@ class PresentationActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        enableEdgeToEdge()
         lifecycleScope.launch { processTextChanges() }
         when (intent?.action) {
             android.content.Intent.ACTION_VIEW -> intent.data?.let(::open)
@@ -105,7 +106,14 @@ class PresentationActivity : ComponentActivity() {
                 }
                 if (selected == index) { slideDetails = details?.first; visibleSlides = details?.second.orEmpty() }
             }
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) CraftfolioDark else CraftfolioLight) {
+            val isDark = isSystemInDarkTheme()
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+            }
+            MaterialTheme(colorScheme = if (isDark) CraftfolioDark else CraftfolioLight) {
                 BackHandler(enabled = busy || dirty) { if (!busy) requestDiscard { finish() } }
                 if (confirmDiscard) {
                     AlertDialog(onDismissRequest = { confirmDiscard = false; pendingAction = null },

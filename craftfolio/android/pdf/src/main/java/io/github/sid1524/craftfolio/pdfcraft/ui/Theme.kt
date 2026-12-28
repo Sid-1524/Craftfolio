@@ -1,6 +1,7 @@
 // Modified for Craftfolio integration from pdfcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.pdfcraft.ui
 
+import io.github.sid1524.craftfolio.design.CraftfolioDesign
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -186,7 +187,7 @@ val LocalPdfColors = staticCompositionLocalOf { LightPdfColors }
 /** The colours in effect. */
 val pdfColors: PdfColors @Composable get() = LocalPdfColors.current
 
-/** How the app chooses light or dark (Preferences ▸ Theme). */
+/** How the app chooses light or dark (Preferences â–¸ Theme). */
 enum class ThemeChoice { System, Light, Dark }
 
 /** The app's look: light or dark as [choice] says, or E-ink mode's black and white ([eInk]). */
@@ -197,12 +198,22 @@ fun PdfcraftTheme(choice: ThemeChoice = ThemeChoice.System, eInk: Boolean = fals
         ThemeChoice.Light -> false
         ThemeChoice.Dark -> true
     }
-    val c = when {
+    val original = when {
         eInk -> EInkPdfColors
         dark -> DarkPdfColors
         else -> LightPdfColors
     }
-    val scheme: ColorScheme = if (dark) {
+    val unified = CraftfolioDesign.colors(dark)
+    val c = if (eInk) original else original.copy(
+        surface = unified.surface, surfaceRaised = unified.surfaceVariant,
+        pressed = unified.primaryContainer, desk = unified.surfaceVariant,
+        text = unified.onSurface, textSecondary = unified.onSurfaceVariant,
+        icon = unified.onSurface, divider = unified.outlineVariant,
+        accent = unified.primary, onAccent = unified.onPrimary, button = unified.primary,
+        label = unified.onSurface, toolAccent = unified.primary, navBand = unified.surface,
+        menu = unified.surface, home = unified.background, switchOn = unified.primary,
+    )
+    val scheme: ColorScheme = if (!eInk) unified else if (dark) {
         darkColorScheme(primary = c.accent, onPrimary = c.onAccent, surface = c.surface, onSurface = c.text, background = c.surface, onBackground = c.text,
             surfaceVariant = c.surfaceRaised, onSurfaceVariant = c.textSecondary, outline = c.divider, error = c.red, surfaceContainer = c.surfaceRaised,
             surfaceContainerHigh = c.surfaceRaised, surfaceContainerHighest = c.surfaceRaised, surfaceContainerLow = c.surface)
@@ -211,21 +222,7 @@ fun PdfcraftTheme(choice: ThemeChoice = ThemeChoice.System, eInk: Boolean = fals
             surfaceVariant = c.surfaceRaised, onSurfaceVariant = c.textSecondary, outline = c.divider, error = c.red, surfaceContainer = c.surface,
             surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surfaceRaised, surfaceContainerLow = c.surface)
     }
-    val base = Typography()
-    val typography = Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = Inter),
-        headlineMedium = base.headlineMedium.copy(fontFamily = Inter),
-        headlineSmall = base.headlineSmall.copy(fontFamily = Inter),
-        titleLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
-        titleMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-        titleSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-        bodyLarge = TextStyle(fontFamily = Inter, fontSize = 16.sp, lineHeight = 22.sp),
-        bodyMedium = TextStyle(fontFamily = Inter, fontSize = 14.sp, lineHeight = 20.sp),
-        bodySmall = TextStyle(fontFamily = Inter, fontSize = 12.sp, lineHeight = 16.sp),
-        labelLarge = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-        labelMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-        labelSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
-    )
+    val typography = Typography()
     CompositionLocalProvider(LocalPdfColors provides c) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }

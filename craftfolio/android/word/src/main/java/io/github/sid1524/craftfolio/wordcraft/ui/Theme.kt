@@ -1,6 +1,7 @@
 // Modified for Craftfolio integration from wordcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.wordcraft.ui
 
+import io.github.sid1524.craftfolio.design.CraftfolioDesign
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -21,35 +22,37 @@ object WordColors {
     var dark by mutableStateOf(false)
         internal set
 
+    private val theme get() = CraftfolioDesign.colors(dark)
+
     private fun pick(light: Long, dark: Long) = Color(if (this.dark) dark else light)
 
     /** Tab and panel titles, their icons, the selection. */
-    val Accent get() = pick(0xFF3B5BDB, 0xFF7C93F0)
+    val Accent get() = theme.primary
 
     /** Small coloured parts of icons (list bullets, the strip's more arrow). */
-    val AccentLight get() = pick(0xFF4C6EF5, 0xFF7C93F0)
-    val AccentDisabled get() = pick(0xFF99A7E1, 0xFF4A5583)
+    val AccentLight get() = theme.primary
+    val AccentDisabled get() = theme.outline
 
     /** The tab list: its rows, the current tab's row, and their labels. */
-    val PopupFill get() = pick(0xFF3B5BDB, 0xFF212121)
+    val PopupFill get() = theme.primary
     val PopupCurrent get() = pick(0xFFF3F3F3, 0xFF000000)
     val OnPopup = Color(0xFFFFFFFF)
-    val OnPopupCurrent get() = pick(0xFF2B44A8, 0xFF5B84EC)
+    val OnPopupCurrent get() = theme.primary
 
     /** The palette header's Tell Me, Undo and Redo. */
-    val HeaderIcon get() = pick(0xFF3B5BDB, 0xFFCACACA)
+    val HeaderIcon get() = theme.primary
 
     /**
      * The palette header's tab-switch arrows, collapse arrow and Back: the accent in light; in
      * dark white, light grey and grey, as the phone app draws them.
      */
-    val SwitchIcon get() = pick(0xFF3B5BDB, 0xFFFFFFFF)
-    val CollapseIcon get() = pick(0xFF2B44A8, 0xFFE8E8E8)
-    val BackIcon get() = pick(0xFF3B5BDB, 0xFF6E6E6E)
-    val HeaderIconDisabled get() = pick(0xFF99A7E1, 0xFF575757)
+    val SwitchIcon get() = theme.primary
+    val CollapseIcon get() = theme.primary
+    val BackIcon get() = theme.primary
+    val HeaderIconDisabled get() = theme.outline
 
     /** Bottom sheets (the header's overflow). */
-    val Sheet get() = pick(0xFFFFFFFF, 0xFF1F1F1F)
+    val Sheet get() = theme.surface
     /** The grip at the top of a sheet (the dark one measured on the reference). */
     val SheetGrip get() = pick(0xFFD2D2D2, 0xFF4D4D4D)
 
@@ -58,31 +61,31 @@ object WordColors {
     val PillOn get() = pick(0xFFDADADA, 0xFF575757)
 
     /** Bars at the top, the floating toolbar and pill. */
-    val Bar get() = pick(0xFFFFFFFF, 0xFF292929)
-    val BarEdge get() = pick(0xFFE4E4E4, 0xFF303030)
+    val Bar get() = theme.surface
+    val BarEdge get() = theme.outlineVariant
 
     /** Behind the status bar. */
-    val StatusBand get() = pick(0xFFFFFFFF, 0xFF212121)
+    val StatusBand get() = theme.surface
 
     /** Text and icons on the bars and in the palette. */
-    val OnBar get() = pick(0xFF505050, 0xFFE1E1E1)
-    val Disabled get() = pick(0xFFB9B9B9, 0xFF666666)
+    val OnBar get() = theme.onSurface
+    val Disabled get() = theme.outline
 
     /** The palette's header. */
-    val Strip get() = pick(0xFFE6E6E6, 0xFF212121)
-    val OnStrip get() = pick(0xFF3A3A38, 0xFFD4D4D4)
-    val StripMore get() = pick(0xFFD2D2D2, 0xFF303030)
-    val HeaderDivider get() = pick(0xFFC5C5C5, 0xFF303030)
+    val Strip get() = theme.surfaceVariant
+    val OnStrip get() = theme.onSurfaceVariant
+    val StripMore get() = theme.surfaceVariant
+    val HeaderDivider get() = theme.outlineVariant
 
     /** The palette's lists. */
-    val Surface get() = pick(0xFFFFFFFF, 0xFF141414)
-    val OnSurface get() = pick(0xFF505050, 0xFFE1E1E1)
-    val Divider get() = pick(0xFFF3F3F3, 0xFF292929)
-    val Section get() = pick(0xFFE6E6E6, 0xFF404040)
-    val Pressed get() = pick(0xFFD2D2D2, 0xFF303030)
+    val Surface get() = theme.surface
+    val OnSurface get() = theme.onSurface
+    val Divider get() = theme.outlineVariant
+    val Section get() = theme.surfaceVariant
+    val Pressed get() = theme.primaryContainer
 
     /** Around and between the pages, and the pages themselves (dark pages are near-black). */
-    val Canvas get() = pick(0xFFF7F7F7, 0xFF141414)
+    val Canvas get() = theme.surfaceVariant
     val Page get() = pick(0xFFFFFFFF, 0xFF141414)
     val DarkPage = Color(0xFF141414)
 
@@ -126,7 +129,7 @@ object WordColors {
     /** Over the pages behind a bottom sheet. */
     val Scrim = Color(0x52000000)
 
-    val Selection get() = pick(0x553B5BDB, 0x667C93F0)
+    val Selection get() = theme.primary.copy(alpha = if (dark) 0.4f else 0.33f)
     val SwitcherDivider get() = pick(0xFFCDCDCD, 0xFF303030)
     val Caret get() = pick(0xFF000000, 0xFFFFFFFF)
     val FontColorDefault = Color(0xFFFF0000)
@@ -143,11 +146,7 @@ fun WordcraftTheme(choice: String = "system", content: @Composable () -> Unit) {
     // set before anything below reads a colour
     if (WordColors.dark != dark) WordColors.dark = dark
     MaterialTheme(
-        colorScheme = if (dark) {
-            darkColorScheme(primary = WordColors.Accent, surface = WordColors.Surface, onSurface = WordColors.OnSurface)
-        } else {
-            lightColorScheme(primary = WordColors.Accent, surface = WordColors.Surface, onSurface = WordColors.OnSurface)
-        },
+        colorScheme = CraftfolioDesign.colors(dark),
     ) {
         // pressed controls turn grey, as in the reference app, rather than rippling; text is set
         // without the extra letter spacing Material adds
