@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         recents = loadRecents()
         setContent {
+            var showCredits by remember { mutableStateOf(false) }
+            BackHandler(enabled = showCredits) { showCredits = false }
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) CraftfolioDark else CraftfolioLight) {
                 if (blocked) AlertDialog(
                     onDismissRequest = { blocked = false },
@@ -66,8 +69,10 @@ class MainActivity : ComponentActivity() {
                     confirmButton = { TextButton(onClick = { blocked = false; finish() }) { Text("Return to document") } },
                 )
                 Surface(Modifier.fillMaxSize()) {
-                    CraftfolioHome(recents, problem, onOpen = { picker.launch(arrayOf("*/*")) }, onNew = ::create,
-                        onRecent = { entry -> openRecent(entry) }, onRemoveRecent = { entry -> removeRecent(entry) })
+                    if (showCredits) CreditsScreen(onClose = { showCredits = false })
+                    else CraftfolioHome(recents, problem, onOpen = { picker.launch(arrayOf("*/*")) }, onNew = ::create,
+                        onRecent = { entry -> openRecent(entry) }, onRemoveRecent = { entry -> removeRecent(entry) },
+                        onCredits = { showCredits = true })
                 }
             }
         }
@@ -194,7 +199,7 @@ internal val CraftfolioDark = darkColorScheme(
 )
 
 @Composable
-private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, onOpen: () -> Unit, onNew: (EditorKind) -> Unit, onRecent: (RecentFile) -> Unit, onRemoveRecent: (RecentFile) -> Unit) {
+private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, onOpen: () -> Unit, onNew: (EditorKind) -> Unit, onRecent: (RecentFile) -> Unit, onRemoveRecent: (RecentFile) -> Unit, onCredits: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.fillMaxHeight().widthIn(max = 680.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding(),
@@ -206,6 +211,7 @@ private fun CraftfolioHome(recents: List<RecentFile>, problem: String?, onOpen: 
                 Spacer(Modifier.height(4.dp))
                 Text("Your workspace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text("All your files, ready when you are.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onCredits) { Text("Credits and open-source licenses") }
             }
             item {
                 Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {

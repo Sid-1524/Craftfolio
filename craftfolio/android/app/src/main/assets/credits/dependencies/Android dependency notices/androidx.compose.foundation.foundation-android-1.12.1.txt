@@ -1,0 +1,5 @@
+androidx.compose.foundation:foundation-android:1.12.1
+
+POM license metadata:
+License: The Apache Software License, Version 2.0
+URL: http://www.apache.org/licenses/LICENSE-2.0.txt

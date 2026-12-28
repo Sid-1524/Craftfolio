@@ -1,3 +1,4 @@
+// Modified for Craftfolio integration from gridcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.gridcraft
 
 import android.content.ActivityNotFoundException

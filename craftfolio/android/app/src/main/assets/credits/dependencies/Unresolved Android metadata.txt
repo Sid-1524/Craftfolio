@@ -1,0 +1,3 @@
+These coordinates from the debug runtime graph did not have a cached POM or artifact to inspect. Some entries are metadata-only variants or constraints. Review the actual release runtime graph and artifacts.
+
+org.jetbrains.kotlin:kotlin-stdlib:2.3.21

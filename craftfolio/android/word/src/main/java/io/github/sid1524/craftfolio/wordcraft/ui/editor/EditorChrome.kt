@@ -1,3 +1,4 @@
+// Modified for Craftfolio integration from wordcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.wordcraft.ui.editor
 
 import androidx.compose.foundation.background

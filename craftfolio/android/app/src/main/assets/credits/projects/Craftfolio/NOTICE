@@ -1,0 +1,5 @@
+Craftfolio Android integration
+
+The integration incorporates and adapts work from PdfCraft for Android, GridCraft for Android, WordCraft for Android, and DeckCraft, copyright the ArtCraft Team and their respective contributors. Their original copyright notices, licenses, attributions, and any applicable trademark restrictions remain in force.
+
+See ACKNOWLEDGEMENTS.md and craftfolio/third-party/ for preserved upstream notices and licenses. Each upstream submodule also contains its own NOTICE and ATTRIBUTION.md. Third-party assets and dependencies may be distributed under different terms; review their notices when redistributing source or binaries.

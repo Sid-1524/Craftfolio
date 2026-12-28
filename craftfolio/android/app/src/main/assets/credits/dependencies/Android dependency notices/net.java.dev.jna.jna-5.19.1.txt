@@ -1,0 +1,7 @@
+net.java.dev.jna:jna:5.19.1
+
+POM license metadata:
+License: LGPL-2.1-or-later
+URL: https://www.gnu.org/licenses/old-licenses/lgpl-2.1
+License: Apache-2.0
+URL: https://www.apache.org/licenses/LICENSE-2.0.txt

@@ -1,0 +1,5 @@
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2
+
+POM license metadata:
+License: Apache-2.0
+URL: https://www.apache.org/licenses/LICENSE-2.0.txt

@@ -1,0 +1,36 @@
+The following graph entries had no matching top-level license/notice file in the local Cargo cache. License expressions come from metadata and are not proof of obligations; inspect the source and retrieve the required notices before release. Workspace crates, proc macros, and non-shipped entries may be present.
+
+accesskit 0.25.2: MIT OR Apache-2.0
+alloc-stdlib 0.2.4: BSD-3-Clause
+boa_ast 0.22.0: Unlicense OR MIT
+boa_engine 0.22.0: Unlicense OR MIT
+boa_gc 0.22.0: Unlicense OR MIT
+boa_interner 0.22.0: Unlicense OR MIT
+boa_macros 0.22.0: Unlicense OR MIT
+boa_parser 0.22.0: Unlicense OR MIT
+boa_string 0.22.0: Unlicense OR MIT
+ecolor 0.37.0: MIT OR Apache-2.0
+emath 0.37.0: MIT OR Apache-2.0
+epaint_default_fonts 0.37.0: (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0
+flatbuffers 24.12.23: Apache-2.0
+ocrs 0.13.1: MIT OR Apache-2.0
+rten 0.26.0: MIT OR Apache-2.0
+rten-base 0.26.0: MIT OR Apache-2.0
+rten-gemm 0.26.0: MIT OR Apache-2.0
+rten-imageproc 0.26.0: MIT OR Apache-2.0
+rten-model-file 0.26.0: MIT OR Apache-2.0
+rten-onnx 0.26.0: MIT OR Apache-2.0
+rten-parallel 0.26.0: MIT OR Apache-2.0
+rten-shape-inference 0.26.0: MIT OR Apache-2.0
+rten-simd 0.26.0: MIT OR Apache-2.0
+rten-tensor 0.26.0: MIT OR Apache-2.0
+rten-vecmath 0.26.0: MIT OR Apache-2.0
+small_btree 0.1.0: Unlicense OR MIT
+tag_ptr 0.1.0: Unlicense OR MIT
+uniffi 0.32.2: MPL-2.0
+uniffi_core 0.32.2: MPL-2.0
+uniffi_internal_macros 0.32.2: MPL-2.0
+uniffi_macros 0.32.2: MPL-2.0
+uniffi_meta 0.32.2: MPL-2.0
+uniffi_pipeline 0.32.2: MPL-2.0
+wuff 0.2.9: MIT

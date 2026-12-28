@@ -1,3 +1,4 @@
+// Modified for Craftfolio integration from pdfcraft-android; see CRAFTFOLIO-INTEGRATION.md.
 package io.github.sid1524.craftfolio.pdfcraft.ui.home
 
 import io.github.sid1524.craftfolio.pdfcraft.ui.safeTopPadding

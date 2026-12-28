@@ -1,0 +1,12 @@
+Craftfolio credits and open-source license materials
+
+Projects contains upstream notices, attribution and license texts. Assets contains notices for OCR models, fonts, icons and other resources. Dependencies contains an Android runtime graph, Rust graph, and license files and metadata collected from the development build's dependency sources.
+
+These are a snapshot of the materials collected for this build. The unresolved lists identify items that still need review. The license expression in a dependency's metadata is not a substitute for its complete copyright notices and license terms.
+
+Craftfolio source: https://github.com/Sid-1524/Craftfolio
+UniFFI source: https://github.com/mozilla/uniffi-rs
+UniFFI 0.32.2 source package: https://crates.io/crates/uniffi_core/0.32.2
+Mozilla Public License 2.0: https://www.mozilla.org/en-US/MPL/2.0/
+
+The OCR model attribution and CC BY-SA license texts are in Assets / OCR. The upstream attribution states that these models are unmodified.

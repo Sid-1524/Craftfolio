@@ -1,0 +1,4 @@
+com.google.guava:listenablefuture:1.0
+
+POM license metadata:
+No license declaration in cached POM.

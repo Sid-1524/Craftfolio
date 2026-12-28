@@ -1,0 +1,5 @@
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3
+
+POM license metadata:
+License: The Apache Software License, Version 2.0
+URL: https://www.apache.org/licenses/LICENSE-2.0.txt
