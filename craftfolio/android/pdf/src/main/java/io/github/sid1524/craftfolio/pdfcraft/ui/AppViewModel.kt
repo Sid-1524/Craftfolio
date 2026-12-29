@@ -1206,7 +1206,20 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Create PDF starts on its own page of sources (photos, files, a scan), as the reference's. */
     fun openCreate() { toolScreen = ToolScreen.Create }
     fun openCrop(doc: OpenDocument) { toolScreen = ToolScreen.Crop(doc) }
-    fun startScan() { toolScreen = ToolScreen.Scan }
+    private var scanFromCraftfolio = false
+    fun startScan(fromCraftfolio: Boolean = false) {
+        scanFromCraftfolio = fromCraftfolio
+        toolScreen = ToolScreen.Scan
+    }
+
+    /** Enter review with the first shot taken directly from Craftfolio's home screen. */
+    fun startScanWithPhoto(file: File) {
+        scanFromCraftfolio = true
+        shotFile = file
+        scanLoading = true
+        toolScreen = ToolScreen.Scan
+        onScanPhoto(true)
+    }
 
     /** Recognize text: make scanned pages searchable and selectable. */
     fun recognizeText(doc: OpenDocument) {
@@ -2039,12 +2052,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Photos for Scan: the activity has the camera app write each into this file. */
     val cameraShots = Channel<File>(Channel.BUFFERED)
+    /** Scan capture stays inside Craftfolio; image insertion keeps its existing picker flow. */
+    val scanCameraShots = Channel<File>(Channel.BUFFERED)
 
     /** The files gathered for Combine, in order. */
     val combineFiles = androidx.compose.runtime.mutableStateListOf<PickedFile>()
 
     /** The pages scanned so far. */
     val scanPages = androidx.compose.runtime.mutableStateListOf<ScanPage>()
+    var scanLoading by mutableStateOf(false)
+        private set
 
     /** The scan's file name (without .pdf), set when its first page is taken and changeable before saving. */
     var scanName by mutableStateOf("")
@@ -2329,12 +2346,20 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     // ---- Scan ---------------------------------------------------------------------------------
 
+    /** Wait for restored scan state before launching a camera for an empty scan. */
+    fun takeFirstScanPhotoIfNeeded() {
+        viewModelScope.launch {
+            scanRestore?.join()
+            if (toolScreen == ToolScreen.Scan && scanPages.isEmpty() && shotFile == null && !scanLoading) takeScanPhoto()
+        }
+    }
+
     fun takeScanPhoto(retake: Int? = null) {
         val dir = File(getApplication<Application>().cacheDir, "camera").apply { mkdirs() }
         val f = File(dir, "scan-${System.nanoTime()}.jpg")
         shotFile = f
         retakeIndex = retake
-        cameraShots.trySend(f)
+        scanCameraShots.trySend(f)
     }
 
     fun retakeScan(index: Int) = takeScanPhoto(index)
@@ -2367,20 +2392,31 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             return
         }
         if (!ok || !f.isFile || f.length() == 0L) {
+            scanLoading = false
+            f.delete()
             viewModelScope.launch {
                 scanRestore?.join()
-                if (scanPages.isEmpty()) toolScreen = null
+                if (scanPages.isEmpty()) {
+                    toolScreen = null
+                    if (scanFromCraftfolio) { scanFromCraftfolio = false; leave.trySend(Unit) }
+                }
             }
             return
         }
         viewModelScope.launch {
             // the pages taken before Android closed the app come first
             scanRestore?.join()
-            val thumb = withContext(Dispatchers.IO) { scanThumb(f) } ?: return@launch
+            val thumb = withContext(Dispatchers.IO) { scanThumb(f) }
+            scanLoading = false
+            if (thumb == null) { f.delete(); tell(text(R.string.scan_camera_unreadable)); return@launch }
             val page = ScanPage(f, thumb)
             val r = retakeIndex
             retakeIndex = null
-            if (r != null && r in scanPages.indices) scanPages[r] = page else scanPages.add(page)
+            if (r != null && r in scanPages.indices) {
+                val replaced = scanPages[r]
+                scanPages[r] = page
+                replaced.file.delete()
+            } else scanPages.add(page)
             if (scanName.isBlank()) scanName = "Scan " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
             if (toolScreen != ToolScreen.Scan) toolScreen = ToolScreen.Scan
             // the document's edges in the photo, shown on the page and moved in Crop; the whole
@@ -2414,6 +2450,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         scanName = ""
         insertScanAt = null
         toolScreen = null
+        if (scanFromCraftfolio) { scanFromCraftfolio = false; leave.trySend(Unit) }
     }
 
     /** Scan previews made lately, by photo, corners and look: switching back and forth is instant. */
@@ -2426,15 +2463,30 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * with the look (#48). The same engine step as saving, run on the smaller photo the screen
      * already shows, so the preview is the result. Null when it can't be made.
      */
-    suspend fun scanPreview(page: ScanPage, filter: ScanFilter): androidx.compose.ui.graphics.ImageBitmap? {
-        if (filter == ScanFilter.Original && page.corners.contentEquals(ScanPage.WHOLE)) return page.thumb
-        val key = "${page.file.path}|${page.corners.contentToString()}|$filter"
+    suspend fun scanPreview(page: ScanPage, filter: ScanFilter, highQuality: Boolean = false): androidx.compose.ui.graphics.ImageBitmap? {
+        if (!highQuality && filter == ScanFilter.Original && page.corners.contentEquals(ScanPage.WHOLE)) return page.thumb
+        val key = "${page.file.path}|${page.corners.contentToString()}|$filter|$highQuality"
         scanPreviews[key]?.let { return it }
         val eng = engine ?: return null
         val src = tempFile("jpg")
         return try {
             withContext(Dispatchers.IO) {
-                src.outputStream().use { page.thumb.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                val source = if (highQuality) {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(page.file.absolutePath, bounds)
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+                    val decoded = android.graphics.BitmapFactory.decodeFile(page.file.absolutePath,
+                        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: error("Could not load scan")
+                    val upright = rotateForExif(page.file, decoded)
+                    if (upright !== decoded) decoded.recycle()
+                    upright
+                } else page.thumb.asAndroidBitmap()
+                try {
+                    src.outputStream().use { check(source.compress(android.graphics.Bitmap.CompressFormat.JPEG, 97, it)) }
+                } finally {
+                    if (highQuality) source.recycle()
+                }
             }
             val id = eng.tool("doc_create", mapOf("from" to "images", "paths" to listOf(src.absolutePath), "name" to "Preview")).optLong("doc")
             try {
@@ -2444,15 +2496,20 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 eng.tool("page_enhance_camera", mapOf("doc" to id, "page" to 1, "corners" to corners, "mode" to filter.mode, "level" to filter.level))
                 val out = eng.tool("doc_info", mapOf("doc" to id)).optJSONArray("pages")?.optJSONObject(0)
                 val longest = maxOf(out?.optDouble("width") ?: w, out?.optDouble("height") ?: h).coerceAtLeast(1.0)
-                val img = withContext(eng.commands) { eng.session.renderPage(id.toULong(), 0u, (1400.0 / longest).toFloat(), null) }
+                val target = if (highQuality) 1800.0 else 500.0
+                val img = withContext(eng.commands) { eng.session.renderPage(id.toULong(), 0u, (target / longest).toFloat(), null) }
                 img.toBitmap().asImageBitmap().also { scanPreviews[key] = it }
             } finally {
-                runCatching { eng.tool("doc_close", mapOf("doc" to id, "discard_changes" to true)) }
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { eng.tool("doc_close", mapOf("doc" to id, "discard_changes" to true)) }
+                }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         } finally {
-            withContext(Dispatchers.IO) { src.delete() }
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { src.delete() }
         }
     }
 
@@ -2460,7 +2517,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun saveScan(filter: ScanFilter) = job(text(R.string.msg_busy_saving_scan)) { eng ->
         val pages = scanPages.toList()
         val paths = pages.map { it.file.absolutePath }
-        val created = eng.tool("doc_create", mapOf("from" to "images", "paths" to paths, "name" to "Scan"))
+        // Give camera pixels a useful print size without resampling them. Phone JPEGs often
+        // omit DPI, which otherwise makes a 12 MP photo into a page several feet wide.
+        val created = eng.tool("doc_create", mapOf("from" to "images", "paths" to paths, "name" to "Scan", "dpi" to 300))
         val id = created.optLong("doc")
         try {
             // each page keeps the part inside its corners, straightened, with the look; a whole
@@ -2472,7 +2531,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val (w, h) = size.optDouble("width") to size.optDouble("height")
                 val corners = page.corners.mapIndexed { k, v -> v * if (k % 2 == 0) w else h }
                 busy = text(R.string.msg_busy_cleaning_page, i + 1, pages.size)
-                runCatching { eng.tool("page_enhance_camera", mapOf("doc" to id, "page" to i + 1, "corners" to corners, "mode" to filter.mode, "level" to filter.level)) }
+                eng.tool("page_enhance_camera", mapOf("doc" to id, "page" to i + 1, "corners" to corners, "mode" to filter.mode, "level" to filter.level))
             }
             // the scan's words become text, searchable and selectable, when text recognition is installed
             withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
@@ -2483,14 +2542,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val out = tempFile("pdf")
             eng.tool("doc_save", mapOf("doc" to id, "path" to out.absolutePath, "full" to true))
             val target = insertScanAt
-            insertScanAt = null
             val chosen = scanName.trim()
-            scanPages.forEach { it.file.delete() }
-            scanPages.clear()
-            scanName = ""
-            toolScreen = null
             if (target != null) {
-                runTool(target.first, "page_insert_file", mapOf("path" to out.absolutePath, "at" to target.second))
+                eng.tool("page_insert_file", mapOf("doc" to target.first.id, "path" to out.absolutePath, "at" to target.second))
+                refresh(target.first)
+                withContext(Dispatchers.IO) { out.delete() }
             } else {
                 val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
                 val name = DocumentFiles.safeName(chosen.ifEmpty { "Scan $stamp" })
@@ -2500,6 +2556,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val inFolder = folder?.let { tree -> withContext(Dispatchers.IO) { runCatching { files.saveToFolder(tree, out, name) }.getOrNull() } }
                 val uri = inFolder ?: withContext(Dispatchers.IO) { files.saveToDownloads(out, name) }
                 withContext(Dispatchers.IO) { out.delete() }
+                insertScanAt = null
+                scanPages.forEach { it.file.delete() }
+                scanPages.clear()
+                scanName = ""
+                toolScreen = null
                 tell(
                     when {
                         inFolder != null -> text(R.string.msg_saved_in_folder, name, folderName ?: "")
@@ -2508,6 +2569,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     },
                 )
                 open(uri)
+            }
+            if (target != null) {
+                insertScanAt = null
+                scanPages.forEach { it.file.delete() }
+                scanPages.clear()
+                scanName = ""
+                toolScreen = null
             }
         } finally {
             runCatching { eng.tool("doc_close", mapOf("doc" to id, "discard_changes" to true)) }

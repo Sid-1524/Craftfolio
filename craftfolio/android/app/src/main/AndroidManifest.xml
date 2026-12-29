@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:name=".CraftfolioApplication" android:allowBackup="false" android:label="Craftfolio" android:icon="@drawable/craftfolio_icon" android:supportsRtl="true" android:theme="@style/CraftfolioTheme" android:enableOnBackInvokedCallback="true">
+    <application android:name=".CraftfolioApplication" android:allowBackup="false" android:label="Craftfolio" android:icon="@mipmap/craftfolio_launcher" android:roundIcon="@mipmap/craftfolio_launcher" android:supportsRtl="true" android:theme="@style/CraftfolioTheme" android:enableOnBackInvokedCallback="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

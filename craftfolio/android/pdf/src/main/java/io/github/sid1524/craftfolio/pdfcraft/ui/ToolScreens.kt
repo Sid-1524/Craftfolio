@@ -681,11 +681,24 @@ enum class ScanFilter(@StringRes val label: Int, val mode: String, val level: In
 fun ScanScreen(vm: AppViewModel) {
     val c = pdfColors
     val pages = vm.scanPages
-    var filter by remember { mutableStateOf(ScanFilter.AutoColor) }
+    var filter by remember { mutableStateOf(ScanFilter.Original) }
     var current by remember { mutableStateOf(0) }
     var cropping by remember { mutableStateOf<java.io.File?>(null) }
     var naming by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (pages.isEmpty()) vm.takeScanPhoto() }
+    var discarding by remember { mutableStateOf(false) }
+    val selectedPage = pages.getOrNull(current.coerceAtMost(pages.lastIndex))
+    val filterPreviews = remember(selectedPage?.file, selectedPage?.corners) { androidx.compose.runtime.mutableStateMapOf<ScanFilter, ImageBitmap>() }
+    val previewFinished = remember(selectedPage?.file, selectedPage?.corners) { androidx.compose.runtime.mutableStateMapOf<ScanFilter, Boolean>() }
+    LaunchedEffect(selectedPage?.file, selectedPage?.corners, vm.engine) {
+        val page = selectedPage ?: return@LaunchedEffect
+        if (vm.engine == null) return@LaunchedEffect
+        val order = listOf(filter) + ScanFilter.entries.filter { it != filter }
+        for (look in order) {
+            vm.scanPreview(page, look)?.let { filterPreviews[look] = it }
+            previewFinished[look] = true
+        }
+    }
+    LaunchedEffect(Unit) { vm.takeFirstScanPhotoIfNeeded() }
     // a page just taken is the one shown
     var seen by remember { mutableStateOf(pages.size) }
     LaunchedEffect(pages.size) {
@@ -700,7 +713,7 @@ fun ScanScreen(vm: AppViewModel) {
     val addPageLabel = stringResource(R.string.tools_add_page)
     ToolScaffold(
         if (pages.isEmpty()) stringResource(R.string.common_tool_scan) else stringResource(R.string.tools_page_of, current.coerceAtMost(pages.lastIndex) + 1, pages.size),
-        { vm.discardScan() },
+        { if (pages.isEmpty()) vm.discardScan() else discarding = true },
         stringResource(R.string.tools_save_pdf), pages.isNotEmpty(), { vm.saveScan(filter) },
     ) {
         // the new file's name, changeable before it's saved (not when the pages go into an open document)
@@ -724,10 +737,10 @@ fun ScanScreen(vm: AppViewModel) {
                 // crop until the first preview is ready, then the last one while the next is made
                 var preview by remember(page.file) { mutableStateOf<ImageBitmap?>(null) }
                 var making by remember { mutableStateOf(false) }
-                LaunchedEffect(page.file, page.corners, filter) {
+                LaunchedEffect(page.file, page.corners, filter, vm.engine) {
                     making = true
                     try {
-                        vm.scanPreview(page, filter)?.let { preview = it }
+                        vm.scanPreview(page, filter, highQuality = true)?.let { preview = it }
                     } finally {
                         making = false
                     }
@@ -755,18 +768,44 @@ fun ScanScreen(vm: AppViewModel) {
                 Icon(LucideIcons.Plus, null, tint = c.icon)
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ScanFilter.entries.forEach { f ->
-                Text(
-                    stringResource(f.label), color = if (f == filter) c.accent else c.text, fontSize = 14.sp,
-                    modifier = Modifier.clip(CircleShape).background(if (f == filter) c.pressed else Color.Transparent).clickable { filter = f }.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+                val label = stringResource(f.label)
+                val description = stringResource(R.string.scan_filter_description, label)
+                Column(Modifier.width(76.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = selectedPage != null) { filter = f }
+                    .semantics { contentDescription = description }.padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(64.dp, 60.dp).clip(RoundedCornerShape(6.dp))
+                        .background(c.surfaceRaised).border(if (f == filter) 2.dp else 0.dp, if (f == filter) c.accent else Color.Transparent, RoundedCornerShape(6.dp)),
+                        contentAlignment = Alignment.Center) {
+                        val thumb = filterPreviews[f]
+                        if (thumb != null) Image(thumb, null, Modifier.fillMaxSize().padding(if (f == filter) 2.dp else 0.dp), contentScale = ContentScale.Crop)
+                        else if (previewFinished[f] == true) Text("—", color = c.textSecondary)
+                        else if (selectedPage != null) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = c.accent, strokeWidth = 2.dp)
+                    }
+                    Text(label, color = if (f == filter) c.accent else c.text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { vm.retakeScan(current) }, enabled = pages.isNotEmpty()) { Text(stringResource(R.string.tools_retake), color = c.accent) }
             TextButton(onClick = { cropping = pages.getOrNull(current.coerceAtMost(pages.lastIndex))?.file }, enabled = pages.isNotEmpty()) { Text(stringResource(R.string.tools_crop), color = c.accent) }
-            TextButton(onClick = { if (pages.isNotEmpty()) { pages.removeAt(current.coerceAtMost(pages.lastIndex)); current = (current - 1).coerceAtLeast(0) } }, enabled = pages.isNotEmpty()) { Text(stringResource(R.string.common_delete), color = c.accent) }
+            TextButton(onClick = { if (pages.isNotEmpty()) { pages.removeAt(current.coerceAtMost(pages.lastIndex)).file.delete(); current = (current - 1).coerceAtLeast(0) } }, enabled = pages.isNotEmpty()) { Text(stringResource(R.string.common_delete), color = c.accent) }
+        }
+        if (pages.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = {
+                val at = current.coerceAtMost(pages.lastIndex)
+                if (at > 0) { val page = pages.removeAt(at); pages.add(at - 1, page); current = at - 1 }
+            }, enabled = current > 0) { Text(stringResource(R.string.scan_move_left), color = c.accent) }
+            TextButton(onClick = {
+                val at = current.coerceAtMost(pages.lastIndex)
+                if (at < pages.lastIndex) { val page = pages.removeAt(at); pages.add(at + 1, page); current = at + 1 }
+            }, enabled = current < pages.lastIndex) { Text(stringResource(R.string.scan_move_right), color = c.accent) }
+        }
+    }
+    if (discarding) {
+        PdfDialog(onDismiss = { discarding = false }, title = stringResource(R.string.scan_discard_title), confirm = stringResource(R.string.scan_discard_action),
+            destructive = true, onConfirm = { discarding = false; vm.discardScan() }) {
+            Text(stringResource(R.string.scan_discard_message), color = c.text)
         }
     }
     if (naming) {

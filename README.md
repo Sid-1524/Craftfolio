@@ -7,10 +7,11 @@ Craftfolio is an experimental Android app that brings PDF, document, spreadsheet
 ## What works today
 
 - One Craftfolio launcher, a shared file picker and recent-files list, and direct routing to the appropriate editor within the app.
+- An in-app document scanner with a live edge guide, perspective crop, multiple pages, filter previews, and PDF export; text recognition requires the OCR models.
 - PDF viewing and editing, document and spreadsheet editing, and opening files through Android's supported intents. Capabilities and format fidelity depend on the upstream engines.
-- Basic presentations: create a deck, add title/content slides, edit supported placeholders, render slides, open PPT or PPTX, and save a PPTX copy.
+- Basic presentations: open PPT/PPTX, edit supported slide text and formatting, insert pictures and simple charts, delete supported slide objects, and save a PPTX copy.
 
-Presentation support is **not** equivalent to the desktop DeckCraft app. Imports can lose content; read any warnings and review a saved copy. Editing placeholder text resets its formatting. Legacy PPT files are imported and saved as PPTX, not overwritten as PPT. Presentation auto-recovery is not implemented. The editor interfaces are not yet visually uniform. Only one editor session may be active at a time to protect unsaved work.
+Presentation support is **not** equivalent to the desktop DeckCraft app. Imports can lose content; read warnings, keep backups and review a saved copy. On-slide text editing and formatting support top-level, unrotated text objects; grouped, rotated, locked or otherwise complex objects may be unavailable. Chart insertion supports a single series, and the current object list can delete supported top-level objects but cannot edit existing chart data. Legacy PPT files are imported and saved as PPTX, not overwritten as PPT. Presentation auto-recovery is not implemented. Scanner edge detection and camera performance vary by device; review the crop and check the saved PDF.
 
 ## Get the source
 

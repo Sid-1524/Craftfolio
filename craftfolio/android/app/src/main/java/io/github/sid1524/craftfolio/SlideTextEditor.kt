@@ -54,13 +54,15 @@ internal fun BoxWithConstraintsScope.SlideTextEditor(
     }
     var preferredCaret by remember(slide, target.id) { mutableStateOf<TextCaret?>(null) }
     var dragAnchor by remember(slide, target.id) { mutableIntStateOf(-1) }
+    val latestTarget by rememberUpdatedState(target)
+    val latestPending by rememberUpdatedState(pending)
     LaunchedEffect(value.selection) { onSelectionChanged(value.selection.start, value.selection.end) }
 
     fun caretAt(x: Float, y: Float, width: Float, height: Float): TextCaret? {
         if (width <= 0 || height <= 0) return null
         val sx = x / width * info.widthPoints
         val sy = y / height * info.heightPoints
-        return target.carets.minWithOrNull(compareBy<TextCaret>(
+        return latestTarget.carets.minWithOrNull(compareBy<TextCaret>(
             { max(0.0, max(it.top - sy, sy - it.bottom)) },
             { abs(it.x - sx) },
         ))
@@ -84,12 +86,13 @@ internal fun BoxWithConstraintsScope.SlideTextEditor(
         )
         Canvas(
             Modifier.fillMaxSize()
-                .pointerInput(target, pending) {
+                .pointerInput(slide, target.id) {
                     detectTapGestures { point ->
-                        if (!pending) {
+                        if (!latestPending) {
                             val sx = point.x / size.width * info.widthPoints
                             val sy = point.y / size.height * info.heightPoints
-                            if (sx >= target.x && sx <= target.x + target.width && sy >= target.y && sy <= target.y + target.height) {
+                            val current = latestTarget
+                            if (sx >= current.x && sx <= current.x + current.width && sy >= current.y && sy <= current.y + current.height) {
                                 requester.requestFocus()
                                 keyboard?.show()
                                 caretAt(point.x, point.y, size.width.toFloat(), size.height.toFloat())?.let { caret ->
@@ -102,17 +105,17 @@ internal fun BoxWithConstraintsScope.SlideTextEditor(
                         }
                     }
                 }
-                .pointerInput(target, pending) {
+                .pointerInput(slide, target.id) {
                     var point = Offset.Zero
                     detectDragGestures(
                         onDragStart = { start ->
                             point = start
-                            dragAnchor = if (pending) -1 else caretAt(start.x, start.y, size.width.toFloat(), size.height.toFloat())?.offset?.toInt() ?: -1
+                            dragAnchor = if (latestPending) -1 else caretAt(start.x, start.y, size.width.toFloat(), size.height.toFloat())?.offset?.toInt() ?: -1
                         },
                         onDragEnd = { dragAnchor = -1 },
                         onDragCancel = { dragAnchor = -1 },
                         onDrag = { change, amount ->
-                            if (dragAnchor >= 0 && !pending) {
+                            if (dragAnchor >= 0 && !latestPending) {
                                 point += amount
                                 requester.requestFocus()
                                 keyboard?.show()
@@ -131,16 +134,18 @@ internal fun BoxWithConstraintsScope.SlideTextEditor(
             drawRect(EditAccent, topLeft = Offset(target.x.toFloat() * sx, target.y.toFloat() * sy), size = Size(target.width.toFloat() * sx, target.height.toFloat() * sy), style = Stroke(width = 1.dp.toPx()))
             val from = min(value.selection.start, value.selection.end)
             val to = max(value.selection.start, value.selection.end)
-            if (from != to && !pending) {
+            if (from != to) {
                 target.carets.zipWithNext().forEach { (a, b) ->
                     if (a.offset.toInt() >= from && b.offset.toInt() <= to && b.offset > a.offset && abs(a.top - b.top) < 0.1) {
                         drawRect(EditAccent.copy(alpha = 0.25f), topLeft = Offset(min(a.x, b.x).toFloat() * sx, a.top.toFloat() * sy), size = Size(abs(b.x - a.x).toFloat() * sx, (a.bottom - a.top).toFloat() * sy))
                     }
                 }
             }
-            if (!pending && value.selection.collapsed) {
+            if (value.selection.collapsed) {
                 val candidates = target.carets.filter { it.offset.toInt() == value.selection.end }
-                val caret = preferredCaret?.let { preferred -> candidates.minByOrNull { abs(it.top - preferred.top) } } ?: candidates.lastOrNull()
+                val caret = preferredCaret?.let { preferred -> candidates.minByOrNull { abs(it.top - preferred.top) } }
+                    ?: candidates.lastOrNull()
+                    ?: target.carets.minByOrNull { abs(it.offset.toInt() - value.selection.end) }
                 caret?.let { drawLine(EditAccent, Offset(it.x.toFloat() * sx, it.top.toFloat() * sy), Offset(it.x.toFloat() * sx, it.bottom.toFloat() * sy), strokeWidth = 2.dp.toPx()) }
             }
         }

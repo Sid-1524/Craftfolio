@@ -67,6 +67,14 @@ pub struct TextCaret {
     pub bottom: f64,
 }
 
+/// Formatting shared by every character in the selected range. Mixed styles are false.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct TextFormatState {
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+}
+
 /// Premultiplied RGBA pixels in row-major order.
 #[derive(uniffi::Record)]
 pub struct SlideImage {
@@ -90,6 +98,14 @@ pub struct SlideDetails {
     pub comments: Vec<String>,
     pub hidden: bool,
     pub transition: String,
+    pub objects: Vec<SlideObject>,
+}
+
+#[derive(uniffi::Record)]
+pub struct SlideObject {
+    pub id: u32,
+    pub name: String,
+    pub kind: String,
 }
 
 #[derive(uniffi::Record)]
@@ -227,6 +243,97 @@ impl Deck {
         Ok(())
     }
 
+    /// Add a native editable chart with one series of user-provided values.
+    pub fn add_chart(
+        &self,
+        index: u32,
+        kind: String,
+        categories: Vec<String>,
+        values: Vec<f64>,
+    ) -> Result<(), DeckError> {
+        use deckcraft_model::chart::{Chart, ChartType, Series};
+        let kind = match kind.as_str() {
+            "column" => ChartType::Column,
+            "bar" => ChartType::Bar,
+            "line" => ChartType::Line,
+            "pie" => ChartType::Pie,
+            _ => return Err(DeckError::Edit("Unsupported chart type".into())),
+        };
+        if categories.is_empty()
+            || categories.len() > 30
+            || categories.len() != values.len()
+            || categories
+                .iter()
+                .any(|s| s.trim().is_empty() || s.len() > 200)
+            || values.iter().any(|v| !v.is_finite())
+        {
+            return Err(DeckError::Edit(
+                "Enter matching labels and numbers (up to 30)".into(),
+            ));
+        }
+        let mut doc = self.presentation.lock().map_err(|_| DeckError::State)?;
+        if index as usize >= doc.slides.len() {
+            return Err(DeckError::Edit("Slide does not exist".into()));
+        }
+        let id = doc
+            .alloc_id()
+            .ok_or_else(|| DeckError::Edit("No more shape IDs are available".into()))?;
+        let size = doc.slide_size;
+        let chart = Chart {
+            kind,
+            categories,
+            series: vec![Series {
+                name: "Series 1".into(),
+                values: values.into_iter().map(Some).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let shape = deckcraft_model::Shape {
+            id: deckcraft_model::ShapeId(id),
+            name: "Chart".into(),
+            xfrm: Some(deckcraft_geom::Xfrm::new(
+                size.width * 0.1,
+                size.height * 0.1,
+                size.width * 0.8,
+                size.height * 0.8,
+            )),
+            kind: deckcraft_model::ShapeKind::Chart(Box::new(chart)),
+            ..Default::default()
+        };
+        Arc::make_mut(&mut doc.slides[index as usize])
+            .shapes
+            .push(shape);
+        Ok(())
+    }
+
+    /// Delete a supported top-level object, without altering groups or locked shapes.
+    pub fn delete_object(&self, index: u32, id: u32) -> Result<(), DeckError> {
+        use deckcraft_model::ShapeKind;
+        let mut doc = self.presentation.lock().map_err(|_| DeckError::State)?;
+        let slide = Arc::make_mut(
+            doc.slides
+                .get_mut(index as usize)
+                .ok_or_else(|| DeckError::Edit("Slide does not exist".into()))?,
+        );
+        let at = slide
+            .shapes
+            .iter()
+            .position(|s| s.id == deckcraft_model::ShapeId(id))
+            .ok_or_else(|| DeckError::Edit("Object does not exist".into()))?;
+        let shape = &slide.shapes[at];
+        if shape.locked
+            || !matches!(
+                shape.kind,
+                ShapeKind::Picture { .. } | ShapeKind::Chart(_) | ShapeKind::Shape
+            )
+        {
+            return Err(DeckError::Edit("This object cannot be deleted here".into()));
+        }
+        slide.shapes.remove(at);
+        Ok(())
+    }
+
     pub fn set_background(&self, index: u32, rgb: u32) -> Result<(), DeckError> {
         if rgb > 0x00ff_ffff {
             return Err(DeckError::Edit("Invalid background colour".into()));
@@ -244,6 +351,63 @@ impl Deck {
         Ok(())
     }
 
+    /// Resolve the selection's styles, including paragraph, layout and master inheritance.
+    pub fn text_format_state(
+        &self,
+        index: u32,
+        id: u32,
+        start: u32,
+        end: u32,
+    ) -> Result<TextFormatState, DeckError> {
+        let doc = self.presentation.lock().map_err(|_| DeckError::State)?;
+        let slide = doc
+            .slides
+            .get(index as usize)
+            .ok_or_else(|| DeckError::Edit("Slide does not exist".into()))?;
+        let shape = slide
+            .shapes
+            .iter()
+            .find(|s| s.id.0 == id)
+            .ok_or_else(|| DeckError::Edit("Text box does not exist".into()))?;
+        let body = shape
+            .text
+            .as_ref()
+            .ok_or_else(|| DeckError::Edit("Text box has no text".into()))?;
+        let ctx = deckcraft_model::resolve::Ctx::for_slide(&doc, slide)
+            .ok_or_else(|| DeckError::Edit("Slide layout is unavailable".into()))?;
+        let total = body.text().encode_utf16().count() as u32;
+        if start >= end || end > total {
+            return Err(DeckError::Edit("Invalid text selection".into()));
+        }
+        let mut result = TextFormatState {
+            bold: true,
+            italic: true,
+            underline: true,
+        };
+        let mut has_text = false;
+        let mut offset = 0u32;
+        for (i, paragraph) in body.paragraphs.iter().enumerate() {
+            for run in &paragraph.runs {
+                let next = offset + run.content().encode_utf16().count() as u32;
+                if start < next && end > offset {
+                    let props = deckcraft_model::resolve::run(&ctx, shape, paragraph, &run.props);
+                    result.bold &= props.bold == Some(true);
+                    result.italic &= props.italic == Some(true);
+                    result.underline &= props.underline.as_deref().is_some_and(|v| v != "none");
+                    has_text = true;
+                }
+                offset = next;
+            }
+            if i + 1 < body.paragraphs.len() {
+                offset += 1;
+            }
+        }
+        if !has_text {
+            return Err(DeckError::Edit("Select text to format".into()));
+        }
+        Ok(result)
+    }
+
     pub fn format_text(
         &self,
         index: u32,
@@ -256,7 +420,22 @@ impl Deck {
         if start == end {
             return Err(DeckError::Edit("Select some text first".into()));
         }
-        if !["bold", "italic", "underline"].contains(&style.as_str()) {
+        let size = style
+            .strip_prefix("size:")
+            .and_then(|s| s.parse::<f64>().ok())
+            .filter(|s| s.is_finite() && (6.0..=200.0).contains(s));
+        let color = style
+            .strip_prefix("color:")
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|c| *c <= 0x00ff_ffff);
+        let font = style
+            .strip_prefix("font:")
+            .filter(|s| !s.trim().is_empty() && s.len() <= 100);
+        if !["bold", "italic", "underline"].contains(&style.as_str())
+            && size.is_none()
+            && color.is_none()
+            && font.is_none()
+        {
             return Err(DeckError::Edit("Unsupported text format".into()));
         }
         let mut doc = self.presentation.lock().map_err(|_| DeckError::State)?;
@@ -299,6 +478,18 @@ impl Deck {
             "bold" => props.bold = Some(enabled),
             "italic" => props.italic = Some(enabled),
             "underline" => props.underline = Some(if enabled { "sng" } else { "none" }.into()),
+            _ if size.is_some() => props.size = size,
+            _ if color.is_some() => {
+                let c = color.unwrap();
+                props.fill = Some(deckcraft_model::Fill::solid(
+                    deckcraft_model::ColorRef::rgb(deckcraft_model::Rgba::rgb(
+                        (c >> 16) as u8,
+                        (c >> 8) as u8,
+                        c as u8,
+                    )),
+                ));
+            }
+            _ if font.is_some() => props.font = font.map(str::to_owned),
             _ => {}
         });
         Ok(())
@@ -330,6 +521,27 @@ impl Deck {
                 .transition
                 .as_ref()
                 .map_or_else(|| "none".into(), |t| t.kind.clone()),
+            objects: slide
+                .shapes
+                .iter()
+                .filter_map(|shape| {
+                    let kind = match &shape.kind {
+                        deckcraft_model::ShapeKind::Picture { .. } => "Picture",
+                        deckcraft_model::ShapeKind::Chart(_) => "Chart",
+                        deckcraft_model::ShapeKind::Shape if shape.text.is_some() => "Text box",
+                        deckcraft_model::ShapeKind::Shape => "Shape",
+                        _ => return None,
+                    };
+                    if shape.locked {
+                        return None;
+                    }
+                    Some(SlideObject {
+                        id: shape.id.0,
+                        name: shape.name.clone(),
+                        kind: kind.into(),
+                    })
+                })
+                .collect(),
         })
     }
 
@@ -1265,6 +1477,160 @@ mod tests {
                 .runs
                 .iter()
                 .any(|r| r.text == "C" && r.props.bold != Some(true))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn formatting_state_tracks_toggles_mixed_ranges_and_export()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let source = Deck::new_blank();
+        let index = source.add_slide("A😀BC".into(), "".into())?;
+        let deck = Deck::open(source.export_pptx()?)?;
+        let id = {
+            let doc = deck.presentation.lock().map_err(|_| "lock")?;
+            doc.slides[index as usize]
+                .shapes
+                .iter()
+                .find(|s| s.ph_type().is_some_and(|p| p.is_title()))
+                .ok_or("title")?
+                .id
+                .0
+        };
+        let before = deck.text_format_state(index, id, 0, 1)?;
+        for (style, enabled) in [
+            ("bold", !before.bold),
+            ("italic", !before.italic),
+            ("underline", !before.underline),
+        ] {
+            deck.format_text(index, id, 1, 4, style.into(), enabled)?;
+        }
+        let selected = deck.text_format_state(index, id, 1, 4)?;
+        assert_eq!(
+            (selected.bold, selected.italic, selected.underline),
+            (!before.bold, !before.italic, !before.underline)
+        );
+        let mixed = deck.text_format_state(index, id, 0, 4)?;
+        assert!(!mixed.bold && !mixed.italic && !mixed.underline);
+        let reopened = Deck::open(deck.export_pptx()?)?;
+        let saved = reopened.text_format_state(index, id, 1, 4)?;
+        assert_eq!(
+            (saved.bold, saved.italic, saved.underline),
+            (selected.bold, selected.italic, selected.underline)
+        );
+        for (style, enabled) in [
+            ("bold", before.bold),
+            ("italic", before.italic),
+            ("underline", before.underline),
+        ] {
+            reopened.format_text(index, id, 1, 4, style.into(), enabled)?;
+        }
+        let toggled_off = reopened.text_format_state(index, id, 1, 4)?;
+        assert_eq!(
+            (toggled_off.bold, toggled_off.italic, toggled_off.underline),
+            (before.bold, before.italic, before.underline)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn text_size_font_and_color_survive_export() -> Result<(), Box<dyn std::error::Error>> {
+        let source = Deck::new_blank();
+        let index = source.add_slide("A😀BC".into(), "".into())?;
+        // Exercise a text box imported from an existing PPTX, not just one created in memory.
+        let deck = Deck::open(source.export_pptx()?)?;
+        let id = {
+            let doc = deck.presentation.lock().map_err(|_| "lock")?;
+            doc.slides[index as usize]
+                .shapes
+                .iter()
+                .find(|s| s.ph_type().is_some_and(|p| p.is_title()))
+                .ok_or("title")?
+                .id
+                .0
+        };
+        deck.format_text(index, id, 1, 4, "size:32".into(), true)?;
+        deck.format_text(index, id, 1, 4, "font:Carlito".into(), true)?;
+        deck.format_text(index, id, 1, 4, "color:16711680".into(), true)?;
+        assert!(
+            deck.format_text(index, id, 1, 4, "size:999".into(), true)
+                .is_err()
+        );
+        let reopened = Deck::open(deck.export_pptx()?)?;
+        let doc = reopened.presentation.lock().map_err(|_| "lock")?;
+        let body = doc.slides[index as usize]
+            .shape(deckcraft_model::ShapeId(id))
+            .and_then(|s| s.text.as_ref())
+            .ok_or("text")?;
+        assert!(body.paragraphs[0].runs.iter().any(|r| r.text == "😀B"
+            && r.props.size == Some(32.0)
+            && r.props.font.as_deref() == Some("Carlito")
+            && r.props.fill.is_some()));
+        assert!(
+            body.paragraphs[0]
+                .runs
+                .iter()
+                .any(|r| r.text == "C" && r.props.size != Some(32.0))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn chart_and_picture_can_be_inserted_and_deleted_through_pptx()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let deck = Deck::new_blank();
+        let index = deck.add_slide("Objects".into(), "".into())?;
+        assert!(
+            deck.add_chart(index, "column".into(), vec!["A".into()], vec![])
+                .is_err()
+        );
+        deck.add_chart(
+            index,
+            "column".into(),
+            vec!["A".into(), "B".into()],
+            vec![2.0, 5.0],
+        )?;
+        deck.add_picture(
+            index,
+            vec![
+                137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0,
+                2, 8, 2, 0, 0, 0, 253, 212, 154, 115, 0, 0, 0, 16, 73, 68, 65, 84, 120, 156, 99,
+                252, 207, 0, 2, 76, 96, 146, 1, 0, 13, 29, 1, 3, 130, 201, 113, 255, 0, 0, 0, 0,
+                73, 69, 78, 68, 174, 66, 96, 130,
+            ],
+        )?;
+        let reopened = Deck::open(deck.export_pptx()?)?;
+        let objects = reopened.slide_details(index)?.objects;
+        let chart = objects
+            .iter()
+            .find(|o| o.kind == "Chart")
+            .ok_or("chart")?
+            .id;
+        let picture = objects
+            .iter()
+            .find(|o| o.kind == "Picture")
+            .ok_or("picture")?
+            .id;
+        {
+            let doc = reopened.presentation.lock().map_err(|_| "lock")?;
+            let shape = doc.slides[index as usize]
+                .shape(deckcraft_model::ShapeId(chart))
+                .ok_or("chart shape")?;
+            let deckcraft_model::ShapeKind::Chart(chart) = &shape.kind else {
+                return Err("not a chart".into());
+            };
+            assert_eq!(chart.categories, vec!["A", "B"]);
+            assert_eq!(chart.series[0].values, vec![Some(2.0), Some(5.0)]);
+        }
+        reopened.delete_object(index, chart)?;
+        reopened.delete_object(index, picture)?;
+        let final_deck = Deck::open(reopened.export_pptx()?)?;
+        assert!(
+            !final_deck
+                .slide_details(index)?
+                .objects
+                .iter()
+                .any(|o| o.kind == "Chart" || o.kind == "Picture")
         );
         Ok(())
     }

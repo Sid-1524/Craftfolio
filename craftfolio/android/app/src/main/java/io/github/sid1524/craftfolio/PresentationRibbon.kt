@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,8 +31,8 @@ private val RibbonGray: Color @Composable get() = MaterialTheme.colorScheme.surf
 private val IconGray: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 internal enum class RibbonTab(val label: String) {
-    HOME("Home"), INSERT("Insert"), DRAW("Draw"), DESIGN("Design"), TRANSITIONS("Transitions"),
-    ANIMATIONS("Animations"), SHOW("Slide Show"), REVIEW("Review"), VIEW("View")
+    HOME("Home"), INSERT("Insert"), DESIGN("Design"), TRANSITIONS("Transitions"),
+    SHOW("Slide Show"), REVIEW("Review"), VIEW("View")
 }
 
 /** Small outline glyphs drawn in-app so the ribbon remains crisp at any screen density. */
@@ -77,30 +80,32 @@ internal data class RibbonActions(
     val format: (String, Boolean) -> Unit, val formatOptions: () -> Unit, val transitions: () -> Unit, val applyTransition: () -> Unit,
     val hideSlide: () -> Unit, val showBeginning: () -> Unit, val showCurrent: () -> Unit,
     val zoomIn: () -> Unit, val zoomOut: () -> Unit, val fit: () -> Unit,
+    val fontSize: () -> Unit, val fontFamily: () -> Unit, val fontColor: () -> Unit,
+    val chart: () -> Unit, val objects: () -> Unit,
 )
 
 @Composable
-private fun RibbonRow(label: String, icon: String, enabled: Boolean = true, arrow: Boolean = false, onClick: () -> Unit = {}) {
-    val tint = if (enabled) IconGray else MaterialTheme.colorScheme.outline
+private fun RibbonRow(label: String, icon: String, enabled: Boolean = true, visuallyEnabled: Boolean = enabled, arrow: Boolean = false, onClick: () -> Unit = {}) {
+    val tint = if (visuallyEnabled) IconGray else MaterialTheme.colorScheme.outline
     Row(Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surface).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         PresentationIcon(icon, Modifier.size(22.dp), tint)
         Text(label, Modifier.weight(1f).padding(start = 18.dp), color = tint, fontSize = 16.sp, maxLines = 1)
-        if (arrow) Text("â€º", color = tint, fontSize = 26.sp)
+        if (arrow) Text("›", color = tint, fontSize = 26.sp)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
 internal fun PresentationRibbon(
-    tab: RibbonTab, expanded: Boolean, hasSelection: Boolean, hidden: Boolean, actions: RibbonActions,
+    tab: RibbonTab, expanded: Boolean, hasSelection: Boolean, formatReady: Boolean, textFormatState: uniffi.craftfolio_deck_bridge.TextFormatState?, hidden: Boolean, actions: RibbonActions,
     onTab: (RibbonTab) -> Unit, onExpanded: (Boolean) -> Unit,
 ) {
     var categories by remember { mutableStateOf(false) }
     if (!expanded) {
         Row(Modifier.fillMaxWidth().height(48.dp).background(RibbonGray), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            PresentationIconButton("slide", "New slide", onClick = actions.add)
+            PresentationIconButton("slide", "Manage slide objects", onClick = actions.objects)
             PresentationIconButton("comment", "New comment", onClick = actions.comment)
-            PresentationIconButton("table", "Insert table", enabled = false, onClick = {})
+            PresentationIconButton("table", "Insert chart", onClick = actions.chart)
             PresentationIconButton("picture", "Insert picture", onClick = actions.picture)
             PresentationIconButton("text", "Insert text box", onClick = actions.textBox)
             PresentationIconButton("up", "Expand ribbon", onClick = { onExpanded(true) })
@@ -118,72 +123,56 @@ internal fun PresentationRibbon(
                     RibbonTab.entries.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { categories = false; onTab(item) }) }
                 }
             }
-            PresentationIconButton("undo", "Undo", enabled = false, onClick = {})
-            PresentationIconButton("redo", "Redo", enabled = false, onClick = {})
             PresentationIconButton("down", "Collapse ribbon", onClick = { onExpanded(false) })
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
                 RibbonTab.HOME -> {
                     item { Row(Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surface), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceAround) {
-                        Text("Font", color = MaterialTheme.colorScheme.outline); Text("Font Size", color = MaterialTheme.colorScheme.outline)
+                        val colors = ButtonDefaults.textButtonColors(disabledContentColor = if (hasSelection) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
+                        TextButton(enabled = hasSelection && formatReady, onClick = actions.fontFamily, colors = colors) { Text("Font") }
+                        TextButton(enabled = hasSelection && formatReady, onClick = actions.fontSize, colors = colors) { Text("Font size") }
                     }; HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
                     item { Row(Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surface), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                         listOf(Triple("B", "bold", FontStyle.Normal), Triple("I", "italic", FontStyle.Italic), Triple("U", "underline", FontStyle.Normal)).forEach { (label, id, style) ->
-                            Text(label, Modifier.clickable(enabled = hasSelection) { actions.format(id, true) }.padding(8.dp), color = if (hasSelection) IconGray else MaterialTheme.colorScheme.outline, fontSize = 22.sp, fontWeight = if (id == "bold") FontWeight.Bold else FontWeight.Normal, fontStyle = style)
+                            val active = when (id) { "bold" -> textFormatState?.bold == true; "italic" -> textFormatState?.italic == true; else -> textFormatState?.underline == true }
+                            val description = when (id) { "bold" -> "Bold"; "italic" -> "Italic"; else -> "Underline" }
+                            Box(Modifier.size(44.dp).background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(10.dp))
+                                .semantics { contentDescription = description }
+                                .toggleable(value = active, enabled = hasSelection && formatReady && textFormatState != null, role = Role.Switch) { actions.format(id, it) },
+                                contentAlignment = Alignment.Center) {
+                                Text(label, color = if (!hasSelection || textFormatState == null) MaterialTheme.colorScheme.outline else if (active) MaterialTheme.colorScheme.onPrimaryContainer else IconGray,
+                                    fontSize = 22.sp, fontWeight = if (id == "bold") FontWeight.Bold else FontWeight.Normal, fontStyle = style,
+                                    textDecoration = if (id == "underline") androidx.compose.ui.text.style.TextDecoration.Underline else null)
+                            }
                         }
-                        Text("ab", color = MaterialTheme.colorScheme.outline); Text("xâ‚‚", color = MaterialTheme.colorScheme.outline); Text("xÂ²", color = MaterialTheme.colorScheme.outline)
                     }; HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
-                    item { RibbonRow("Font Color", "text", enabled = false, arrow = true) }
-                    item { RibbonRow("Clear Formatting", "text", enabled = false) }
-                    item { RibbonRow("More Formatting", "text", enabled = hasSelection, arrow = true, onClick = actions.formatOptions) }
-                    item { RibbonRow("Bullets", "notes", enabled = false) }
-                    item { RibbonRow("Numbering", "notes", enabled = false) }
+                    item { RibbonRow("Font color", "text", enabled = hasSelection && formatReady, visuallyEnabled = hasSelection, arrow = true, onClick = actions.fontColor) }
+                    item { RibbonRow("More Formatting", "text", enabled = hasSelection && formatReady, visuallyEnabled = hasSelection, arrow = true, onClick = actions.formatOptions) }
                 }
                 RibbonTab.INSERT -> {
                     item { RibbonRow("New Slide", "add", onClick = actions.add) }
                     item { RibbonRow("New Comment", "comment", onClick = actions.comment) }
                     item { RibbonRow("Text Box", "text", onClick = actions.textBox) }
-                    item { RibbonRow("Table", "table", enabled = false) }
                     item { RibbonRow("Pictures", "picture", arrow = true, onClick = actions.picture) }
-                    item { RibbonRow("Videos", "picture", enabled = false, arrow = true) }
-                }
-                RibbonTab.DRAW -> {
-                    item { RibbonRow("Lasso Select", "add", enabled = false) }
-                    item { RibbonRow("Eraser", "pen", enabled = false, arrow = true) }
-                    item { RibbonRow("Pen", "pen", enabled = false) }
-                    item { RibbonRow("Highlighter", "pen", enabled = false) }
-                    item { RibbonRow("Color", "picture", enabled = false, arrow = true) }
+                    item { RibbonRow("Chart", "table", onClick = actions.chart) }
+                    item { RibbonRow("Manage slide objects", "slide", arrow = true, onClick = actions.objects) }
                 }
                 RibbonTab.DESIGN -> {
-                    item { RibbonRow("Themes", "text", enabled = false, arrow = true) }
-                    item { RibbonRow("Slide Size", "slide", enabled = false, arrow = true) }
-                    item { RibbonRow("Designer", "slide", enabled = false) }
                     item { RibbonRow("Format Background", "picture", arrow = true, onClick = actions.background) }
                 }
                 RibbonTab.TRANSITIONS -> {
                     item { RibbonRow("Transition Effects", "slide", arrow = true, onClick = actions.transitions) }
-                    item { RibbonRow("Effect Options", "slide", enabled = false, arrow = true) }
                     item { RibbonRow("Apply To All", "slide", onClick = actions.applyTransition) }
-                }
-                RibbonTab.ANIMATIONS -> {
-                    item { RibbonRow("Entrance Effects", "slide", enabled = false, arrow = true) }
-                    item { RibbonRow("Emphasis Effects", "slide", enabled = false, arrow = true) }
-                    item { RibbonRow("Exit Effects", "slide", enabled = false, arrow = true) }
-                    item { RibbonRow("Effect Options Property", "edit", enabled = false, arrow = true) }
-                    item { RibbonRow("Effect Options Color Property", "text", enabled = false, arrow = true) }
                 }
                 RibbonTab.SHOW -> {
                     item { RibbonRow("From Beginning", "play", onClick = actions.showBeginning) }
                     item { RibbonRow("From Current Slide", "play", onClick = actions.showCurrent) }
-                    item { RibbonRow("Custom Slide Show", "slide", enabled = false, arrow = true) }
                     item { RibbonRow(if (hidden) "Unhide Slide" else "Hide Slide", "slide", onClick = actions.hideSlide) }
-                    item { RibbonRow("Rehearse with Coach (Preview)", "notes", enabled = false) }
                 }
                 RibbonTab.REVIEW -> {
                     item { RibbonRow("New Comment", "comment", onClick = actions.comment) }
                     item { RibbonRow("Show Comments", "comment", onClick = actions.comment) }
-                    item { RibbonRow("Show Markup", "pen", enabled = false) }
                 }
                 RibbonTab.VIEW -> {
                     item { RibbonRow("View Direction", "slide", enabled = false, arrow = true) }

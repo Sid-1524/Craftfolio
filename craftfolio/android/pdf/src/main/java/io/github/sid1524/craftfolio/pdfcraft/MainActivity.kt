@@ -49,6 +49,9 @@ class MainActivity : ComponentActivity() {
 
     private val saveCopy = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> vm.copyTo(uri) }
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm.onScanPhoto(ok) }
+    private val scanCamera = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        vm.onScanPhoto(result.resultCode == RESULT_OK)
+    }
     private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.addImage(uri) }
     private val pickSignature = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.importSignatureImage(uri) }
     private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> vm.onPhotosPicked(uris) }
@@ -118,6 +121,15 @@ class MainActivity : ComponentActivity() {
                 launchSafely { takePhoto.launch(uri) }
             }
         }
+        lifecycleScope.launch {
+            for (f in vm.scanCameraShots) {
+                try {
+                    scanCamera.launch(Intent(this@MainActivity, ScanCameraActivity::class.java).putExtra(ScanCameraActivity.OUTPUT, f.absolutePath))
+                } catch (_: Exception) {
+                    vm.onScanPhoto(false)
+                }
+            }
+        }
         lifecycleScope.launch { for (d in vm.imagePicks) launchSafely { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } }
         lifecycleScope.launch { for (u in vm.photoPicks) launchSafely { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } }
         // the folder picker opens at Documents, where PDFs usually are (Download itself can't be chosen)
@@ -181,6 +193,11 @@ class MainActivity : ComponentActivity() {
     /** A PDF another app opens with PdfCraft, or shares to it, opens in the viewer. */
     private fun openFromIntent(intent: Intent?) {
         if (intent?.action == "io.github.sid1524.craftfolio.CREATE") { vm.openCreate(); return }
+        if (intent?.action == "io.github.sid1524.craftfolio.SCAN_REVIEW") {
+            intent.getStringExtra(ScanCameraActivity.OUTPUT)?.let { vm.startScanWithPhoto(File(it)) }
+            return
+        }
+        if (intent?.action == "io.github.sid1524.craftfolio.SCAN") { vm.startScan(fromCraftfolio = true); return }
         val uri: Uri? = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)

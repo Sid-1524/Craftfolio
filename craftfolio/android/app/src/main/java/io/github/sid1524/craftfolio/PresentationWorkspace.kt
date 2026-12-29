@@ -57,6 +57,7 @@ import uniffi.craftfolio_deck_bridge.DeckInfo
 import uniffi.craftfolio_deck_bridge.TextTarget
 import uniffi.craftfolio_deck_bridge.SlideDetails
 import uniffi.craftfolio_deck_bridge.SlideSearchHit
+import uniffi.craftfolio_deck_bridge.SlideObject
 
 private val Workspace: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 
@@ -72,8 +73,9 @@ internal fun PresentationWorkspace(
     slideDetails: SlideDetails?, visibleSlides: List<Int>,
     searchResults: List<SlideSearchHit>, onSearch: (String) -> Unit, onInsertText: (Float, Float) -> Unit,
     onInsertPicture: () -> Unit,
+    onInsertChart: (String, List<String>, List<Double>) -> Unit, onDeleteObject: (UInt) -> Unit,
     onBackground: (UInt) -> Unit,
-    hasSelection: Boolean, onSelectionChanged: (Int, Int) -> Unit, onFormat: (String, Boolean) -> Unit,
+    hasSelection: Boolean, formatReady: Boolean, textFormatState: uniffi.craftfolio_deck_bridge.TextFormatState?, onSelectionChanged: (Int, Int) -> Unit, onFormat: (String, Boolean) -> Unit,
     onNotes: (String) -> Unit, onComment: (String) -> Unit, onHidden: (Boolean) -> Unit,
     onTransition: (String, Boolean) -> Unit,
 
@@ -92,6 +94,7 @@ internal fun PresentationWorkspace(
     var presenting by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<String?>(null) }
+    var deleteObject by remember { mutableStateOf<SlideObject?>(null) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var placingText by remember { mutableStateOf(false) }
     var ribbonExpanded by remember { mutableStateOf(false) }
@@ -152,6 +155,75 @@ internal fun PresentationWorkspace(
             text = { Column { listOf("bold" to "Bold", "italic" to "Italic", "underline" to "Underline").forEach { (style, label) -> Row(verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); TextButton(onClick = { onFormat(style, true); panel = null }) { Text("Apply") }; TextButton(onClick = { onFormat(style, false); panel = null }) { Text("Remove") } } } } },
             confirmButton = { TextButton(onClick = { panel = null }) { Text("Close") } })
     }
+    if (panel == "fontSize") {
+        var size by remember { mutableStateOf("24") }
+        val points = size.toDoubleOrNull()
+        AlertDialog(onDismissRequest = { panel = null }, title = { Text("Font size") },
+            text = { Column {
+                Text("Applies to selected text, or the whole text box if nothing is selected.")
+                OutlinedTextField(size, { size = it }, label = { Text("Size in points (6–200)") }, singleLine = true)
+            } },
+            confirmButton = { TextButton(enabled = points != null && points.isFinite() && points in 6.0..200.0,
+                onClick = { onFormat("size:$points", true); panel = null }) { Text("Apply") } },
+            dismissButton = { TextButton(onClick = { panel = null }) { Text("Cancel") } })
+    }
+    if (panel == "fontFamily") {
+        AlertDialog(onDismissRequest = { panel = null }, title = { Text("Font") },
+            text = { Column { Text("Applies to selected text or the whole text box.")
+                listOf("Carlito", "Caladea", "Liberation Sans", "Liberation Serif", "Liberation Mono").forEach { font ->
+                    TextButton(onClick = { onFormat("font:$font", true); panel = null }) { Text(font) }
+                }
+            } }, confirmButton = { TextButton(onClick = { panel = null }) { Text("Cancel") } })
+    }
+    if (panel == "fontColor") {
+        AlertDialog(onDismissRequest = { panel = null }, title = { Text("Text color") },
+            text = { Column { Text("Applies to selected text or the whole text box.")
+                listOf("Black" to 0x000000u, "White" to 0xffffffu, "Red" to 0xc62828u,
+                    "Blue" to 0x1565c0u, "Green" to 0x197049u).forEach { (label, color) ->
+                    TextButton(onClick = { onFormat("color:$color", true); panel = null }) { Text(label) }
+                }
+            } }, confirmButton = { TextButton(onClick = { panel = null }) { Text("Cancel") } })
+    }
+    if (panel == "chart") {
+        var chartType by remember { mutableStateOf("column") }
+        var labels by remember { mutableStateOf("A, B, C") }
+        var numbers by remember { mutableStateOf("10, 20, 15") }
+        val categories = labels.split(',').map { it.trim() }
+        val values = numbers.split(',').map { it.trim().toDoubleOrNull() }
+        val valid = categories.size in 1..30 && categories.all { it.isNotEmpty() && it.length <= 100 } &&
+            values.size == categories.size && values.all { it != null && it.isFinite() }
+        AlertDialog(onDismissRequest = { panel = null }, title = { Text("Insert chart") },
+            text = { Column { Text("Enter matching comma-separated labels and values.")
+                Row { listOf("column" to "Column", "bar" to "Bar", "line" to "Line", "pie" to "Pie").forEach { (id, label) ->
+                    TextButton(onClick = { chartType = id }, contentPadding = PaddingValues(horizontal = 5.dp)) {
+                        Text(label, color = if (chartType == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } }
+                OutlinedTextField(labels, { labels = it }, label = { Text("Labels") }, singleLine = true)
+                OutlinedTextField(numbers, { numbers = it }, label = { Text("Values") }, singleLine = true)
+            } }, confirmButton = { TextButton(enabled = valid, onClick = {
+                onInsertChart(chartType, categories, values.filterNotNull()); panel = null
+            }) { Text("Insert") } }, dismissButton = { TextButton(onClick = { panel = null }) { Text("Cancel") } })
+    }
+    if (panel == "objects") {
+        AlertDialog(onDismissRequest = { panel = null }, title = { Text("Slide objects") },
+            text = { LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                val objects = slideDetails?.objects.orEmpty()
+                if (objects.isEmpty()) item { Text("No editable objects on this slide.") }
+                items(objects, key = { it.id.toLong() }) { item ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(item.name.ifBlank { item.kind }); Text(item.kind, style = MaterialTheme.typography.bodySmall) }
+                        TextButton(onClick = { deleteObject = item; panel = null }) { Text("Delete") }
+                    }
+                }
+            } }, confirmButton = { TextButton(onClick = { panel = null }) { Text("Close") } })
+    }
+    deleteObject?.let { item ->
+        AlertDialog(onDismissRequest = { deleteObject = null }, title = { Text("Delete ${item.kind.lowercase()}?") },
+            text = { Text("This removes ${item.name.ifBlank { item.kind }} from the slide. This action cannot be undone.") },
+            confirmButton = { TextButton(onClick = { onDeleteObject(item.id); deleteObject = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteObject = null }) { Text("Cancel") } })
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
 
@@ -163,13 +235,10 @@ internal fun PresentationWorkspace(
             else Spacer(Modifier.weight(1f))
 
             if (!presenting) {
-                if (editing) PresentationIconButton("text", "Formatting", enabled = info != null && !busy && !textPending) { ribbonTab = RibbonTab.HOME; ribbonExpanded = true }
-                if (editing) PresentationIconButton("cloud", "Cloud save unavailable", enabled = false) {}
                 if (!editing) PresentationIconButton("edit", "Edit", enabled = info != null && !busy && !textPending) { focus.clearFocus(); onEndText(); editing = true }
                 if (!editing) PresentationIconButton("share", "Share", enabled = info != null && !busy && !textPending, onClick = onShare)
                 PresentationIconButton("search", "Search", enabled = info != null && !busy && !textPending) { onSearch(""); panel = "search" }
                 if (editing) PresentationIconButton("play", "Start slide show", enabled = visibleSlides.isNotEmpty() && !busy && !textPending) { startShow(false) }
-                if (editing) PresentationIconButton("undo", "Undo", enabled = false) {}
 
                 Box {
                     PresentationIconButton("more", "More options") { menu = true }
@@ -177,6 +246,8 @@ internal fun PresentationWorkspace(
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
 
                         DropdownMenuItem(text = { Text("Save a copy") }, enabled = info != null && !busy && !textPending, onClick = { menu = false; onSave() })
+
+                        DropdownMenuItem(text = { Text("Manage slide objects") }, enabled = info != null && !busy && !textPending, onClick = { menu = false; panel = "objects" })
 
                         DropdownMenuItem(text = { Text("Present from beginning") }, enabled = visibleSlides.isNotEmpty() && !busy && !textPending, onClick = { menu = false; startShow(true) })
 
@@ -188,7 +259,10 @@ internal fun PresentationWorkspace(
 
         }
 
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        // Reserve the indicator's space so the slide doesn't jump on every update.
+        Box(Modifier.fillMaxWidth().height(4.dp)) {
+            if (busy && !editing) LinearProgressIndicator(Modifier.fillMaxSize())
+        }
 
         message?.let { Text(it, Modifier.fillMaxWidth().padding(8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
@@ -196,7 +270,9 @@ internal fun PresentationWorkspace(
 
         if (info?.legacySource == true) Text("Legacy presentation; save a copy as PPTX.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
 
-        if (dirty && (!presenting || controlsVisible)) Text("Unsaved changes", Modifier.padding(horizontal = 16.dp), color = Accent, style = MaterialTheme.typography.labelSmall)
+        if (!presenting || controlsVisible) Box(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 16.dp)) {
+            if (dirty) Text("Unsaved changes", color = Accent, style = MaterialTheme.typography.labelSmall)
+        }
 
         if (info == null) {
 
@@ -265,8 +341,10 @@ internal fun PresentationWorkspace(
                     hideSlide = { onHidden(slideDetails?.hidden != true) },
                     showBeginning = { startShow(true) }, showCurrent = { startShow(false) },
                     zoomIn = { zoom = (zoom + .25f).coerceAtMost(2f) }, zoomOut = { zoom = (zoom - .25f).coerceAtLeast(.5f) }, fit = { zoom = 1f },
+                    fontSize = { panel = "fontSize" }, fontFamily = { panel = "fontFamily" }, fontColor = { panel = "fontColor" },
+                    chart = { panel = "chart" }, objects = { panel = "objects" },
                 )
-                PresentationRibbon(ribbonTab, ribbonExpanded, hasSelection && !busy && !textPending, slideDetails?.hidden == true, actions,
+                PresentationRibbon(ribbonTab, ribbonExpanded, hasSelection, formatReady && !busy && !textPending, textFormatState, slideDetails?.hidden == true, actions,
                     onTab = { ribbonTab = it }, onExpanded = { ribbonExpanded = it })
 
             }

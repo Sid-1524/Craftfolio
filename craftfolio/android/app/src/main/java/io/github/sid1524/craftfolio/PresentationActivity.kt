@@ -34,6 +34,7 @@ import android.util.LruCache
 import uniffi.craftfolio_deck_bridge.Deck
 import uniffi.craftfolio_deck_bridge.DeckInfo
 import uniffi.craftfolio_deck_bridge.TextTarget
+import uniffi.craftfolio_deck_bridge.TextFormatState
 import uniffi.craftfolio_deck_bridge.SlideDetails
 import uniffi.craftfolio_deck_bridge.SlideSearchHit
 import kotlinx.coroutines.channels.Channel
@@ -68,6 +69,9 @@ class PresentationActivity : ComponentActivity() {
     private var visibleSlides by mutableStateOf<List<Int>>(emptyList())
     private var searchResults by mutableStateOf<List<SlideSearchHit>>(emptyList())
     private var selection by mutableStateOf(0 to 0)
+    private var textFormatState by mutableStateOf<TextFormatState?>(null)
+    private var textFormatLoading by mutableStateOf(false)
+    private var formatRevision by mutableIntStateOf(0)
     private var documentTitle by mutableStateOf("Presentation")
     private var deck: Deck? = null
     private var info by mutableStateOf<DeckInfo?>(null)
@@ -98,6 +102,26 @@ class PresentationActivity : ComponentActivity() {
             "io.github.sid1524.craftfolio.CREATE" -> newDeck()
         }
         setContent {
+            LaunchedEffect(index, activeText?.id, activeText?.text, selection, formatRevision, textPending) {
+                val target = activeText
+                val current = deck
+                if (target == null || current == null || target.text.isEmpty()) {
+                    textFormatState = null
+                    textFormatLoading = false
+                    return@LaunchedEffect
+                }
+                textFormatLoading = true
+                if (textPending) return@LaunchedEffect
+                val start = minOf(selection.first, selection.second).coerceIn(0, target.text.length)
+                val end = maxOf(selection.first, selection.second).coerceIn(0, target.text.length)
+                val from = if (start == end) 0 else start
+                val to = if (start == end) target.text.length else end
+                val slide = index
+                textFormatState = withContext(renderDispatcher) {
+                    runCatching { deckLock.withLock { current.textFormatState(slide.toUInt(), target.id, from.toUInt(), to.toUInt()) } }.getOrNull()
+                }
+                textFormatLoading = false
+            }
             LaunchedEffect(index, detailsRevision, info?.slideCount) {
                 val current = deck ?: return@LaunchedEffect
                 val selected = index
@@ -107,7 +131,7 @@ class PresentationActivity : ComponentActivity() {
                 if (selected == index) { slideDetails = details?.first; visibleSlides = details?.second.orEmpty() }
             }
             val isDark = isSystemInDarkTheme()
-            SideEffect {
+            LaunchedEffect(isDark) {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !isDark
                     isAppearanceLightNavigationBars = !isDark
@@ -140,15 +164,15 @@ class PresentationActivity : ComponentActivity() {
                         updateSlide(redraw = true) { addTextBox(index.toUInt(), x * details.widthPoints, y * details.heightPoints) }
                     } },
                     onInsertPicture = { choosePicture.launch("image/*") },
-                    onBackground = { rgb -> updateSlide(redraw = true) { setBackground(index.toUInt(), rgb) } },
-                    hasSelection = activeText != null && selection.first != selection.second,
-                    onSelectionChanged = { start, end -> selection = start to end },
-                    onFormat = { style, enabled ->
-                        activeText?.let { target ->
-                            val (start, end) = selection
-                            updateSlide(redraw = true) { formatText(index.toUInt(), target.id, start.toUInt(), end.toUInt(), style, enabled) }
-                        }
+                    onInsertChart = { kind, labels, values ->
+                        updateSlide(redraw = true) { addChart(index.toUInt(), kind, labels, values) }
                     },
+                    onDeleteObject = { id -> updateSlide(redraw = true) { deleteObject(index.toUInt(), id) } },
+                    onBackground = { rgb -> updateSlide(redraw = true) { setBackground(index.toUInt(), rgb) } },
+                    hasSelection = !activeText?.text.isNullOrEmpty(), formatReady = !textFormatLoading,
+                    textFormatState = textFormatState,
+                    onSelectionChanged = { start, end -> selection = start to end },
+                    onFormat = ::formatActiveText,
                     onNotes = { value -> updateSlide { setNotes(index.toUInt(), value) } },
                     onComment = { value -> updateSlide { addComment(index.toUInt(), value, java.time.Instant.now().toString()) } },
                     onHidden = { value -> updateSlide { setSlideHidden(index.toUInt(), value) } },
@@ -157,6 +181,58 @@ class PresentationActivity : ComponentActivity() {
                     onTextTap = ::selectTextAt, onTextChange = ::changeText, onEndText = { activeText = null }, onAdd = { showAddSlide = true },
                     onSave = { save.launch("Presentation.pptx") }, onShare = ::shareCopy, loadSlide = ::loadPreview,
                 )
+            }
+        }
+    }
+
+    private fun formatActiveText(style: String, enabled: Boolean) {
+        val current = deck ?: return
+        val details = info ?: return
+        val target = activeText ?: return
+        if (busy || textPending || textFailed) return
+        val start = minOf(selection.first, selection.second).coerceIn(0, target.text.length)
+        val end = maxOf(selection.first, selection.second).coerceIn(0, target.text.length)
+        val from = if (start == end) 0 else start
+        val to = if (start == end) target.text.length else end
+        if (from >= to) return
+        val slide = index
+        val previousFormat = textFormatState
+        // Update the pressed style immediately; restore it if the document edit fails.
+        textFormatState = previousFormat?.let { state ->
+            when (style) {
+                "bold" -> state.copy(bold = enabled)
+                "italic" -> state.copy(italic = enabled)
+                "underline" -> state.copy(underline = enabled)
+                else -> state
+            }
+        }
+        busy = true
+        // A successful format is a document change even if the preview later fails.
+        dirty = true
+        lifecycleScope.launch {
+            val result = withContext(renderDispatcher) { runCatching {
+                deckLock.withLock {
+                    current.formatText(slide.toUInt(), target.id, from.toUInt(), to.toUInt(), style, enabled)
+                    val geometry = current.textGeometry(slide.toUInt(), target.id)
+                    val scale = minOf(1200.0 / details.widthPoints, 1200.0 / details.heightPoints)
+                    val frame = current.renderSlide(slide.toUInt(), scale)
+                    val bitmap = Bitmap.createBitmap(frame.width.toInt(), frame.height.toInt(), Bitmap.Config.ARGB_8888).apply {
+                        copyPixelsFromBuffer(ByteBuffer.wrap(frame.pixels))
+                    }
+                    geometry to bitmap
+                }
+            } }
+            busy = false
+            result.onSuccess { (geometry, bitmap) ->
+                invalidatePreviews()
+                previews.put(slide, bitmap)
+                if (index == slide) { image = bitmap; activeText = geometry }
+                detailsRevision++
+                formatRevision++
+                message = null
+            }.onFailure {
+                textFormatState = previousFormat
+                message = it.localizedMessage ?: "Could not format the text."
             }
         }
     }
@@ -236,8 +312,11 @@ class PresentationActivity : ComponentActivity() {
         val details = info ?: return
         if (busy || textPending || textFailed) return
         activeText = null
+        if (index != slide) {
+            image = previews.get(slide)
+        }
         index = slide
-        image = previews.get(slide)
+        if (image == null) image = previews.get(slide)
         busy = true
         lifecycleScope.launch {
             val rendered = loadPreview(slide, false)
@@ -245,7 +324,7 @@ class PresentationActivity : ComponentActivity() {
                 runCatching { deckLock.withLock { current.textAt(slide.toUInt(), x.toDouble() * details.widthPoints, y.toDouble() * details.heightPoints) } }
             }
             busy = false
-            image = rendered
+            if (rendered != null) image = rendered
             result.onSuccess { target ->
                 activeText = target
                 val caret = target?.selection?.toInt() ?: 0

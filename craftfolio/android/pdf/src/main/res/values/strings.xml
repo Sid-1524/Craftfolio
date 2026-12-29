@@ -336,6 +336,36 @@
     <!-- Accessibility label of the new file's name; %1$s is the name -->
     <string name="tools_scan_name_description">File name: %1$s. Change</string>
     <string name="tools_scan_empty">Take a photo of each page</string>
+    <string name="scan_camera_permission">Camera permission is needed to scan a document.</string>
+    <string name="scan_camera_close">Close scanner</string>
+    <string name="scan_camera_title">Scan document</string>
+    <string name="scan_camera_flash_off">Flash off</string>
+    <string name="scan_camera_flash_on">Flash on</string>
+    <string name="scan_camera_turn_flash_on">Turn flash on</string>
+    <string name="scan_camera_turn_flash_off">Turn flash off</string>
+    <string name="scan_camera_guide">Place the document within view</string>
+    <string name="scan_camera_edges_found">Edges detected · adjust after capture</string>
+    <string name="scan_camera_zoom">Camera zoom</string>
+    <string name="scan_camera_capture_page">Capture page</string>
+    <string name="scan_camera_capture">Capture</string>
+    <string name="scan_camera_focusing">Focusing…</string>
+    <string name="scan_camera_capturing">Capturing…</string>
+    <string name="scan_camera_save_failed">Couldn\'t save the photo. Try again.</string>
+    <string name="scan_camera_disconnected">Camera disconnected.</string>
+    <string name="scan_camera_open_failed">Couldn\'t open the camera.</string>
+    <string name="scan_camera_device_failed">Couldn\'t open the camera on this device.</string>
+    <string name="scan_camera_preview_failed">Camera preview failed.</string>
+    <string name="scan_camera_preview_unavailable">Camera preview is unavailable.</string>
+    <string name="scan_camera_flash_unavailable">Flash is unavailable.</string>
+    <string name="scan_camera_zoom_unavailable">Zoom is unavailable.</string>
+    <string name="scan_camera_capture_failed">Couldn\'t capture the page. Try again.</string>
+    <string name="scan_camera_unreadable">Couldn\'t read the captured photo.</string>
+    <string name="scan_filter_description">%1$s filter</string>
+    <string name="scan_move_left">Move page left</string>
+    <string name="scan_move_right">Move page right</string>
+    <string name="scan_discard_title">Discard scan?</string>
+    <string name="scan_discard_action">Discard</string>
+    <string name="scan_discard_message">Your captured pages have not been saved.</string>
     <string name="tools_add_page">Add page</string>
     <!-- Verb: take this page's photo again -->
     <string name="tools_retake">Retake</string>

@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.sid1524.craftfolio"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-dev"
+        versionCode = 2
+        versionName = "0.1.0-dev.2"
         ndk { abiFilters.add(craftfolioAbi) }
     }
     compileOptions {
@@ -20,7 +20,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
-    packaging { jniLibs.pickFirsts.add("**/libjnidispatch.so") }
+    packaging {
+        // Smaller sideload APKs; Android extracts native libraries at install time.
+        jniLibs.useLegacyPackaging = true
+        dex.useLegacyPackaging = true
+        jniLibs.pickFirsts.add("**/libjnidispatch.so")
+    }
 }
 dependencies {
     implementation(project(":design"))
